@@ -153,6 +153,8 @@ function inlineAddRek(targetSelId){
 // ===== NAVIGATION =====
 const PAGES=['dash','po-baru','daftar-po','detail-po','pov','inv-vendor','inv-dapur','arsip-nota','cashflow','rekening','konsumsi','laporan-keu','master','kopra','bgn'];
 function nav(name){
+  // Akun tim keuangan dapur hanya boleh di Dokumen BGN (tombol ←, back browser, tautan lain)
+  if(document.body.classList.contains('mode-dapur')&&name!=='bgn')name='bgn';
   _currentPage=name; // track for real-time re-render
   PAGES.forEach(p=>{const el=document.getElementById('page-'+p);if(el)el.classList.toggle('active',p===name);});
   document.querySelectorAll('.ni').forEach(b=>b.classList.remove('active'));

@@ -583,10 +583,10 @@ function kopraImporLama(){
 // ----- Batch: verifikasi, update sheet, rekonsiliasi -----
 async function kopraBukaBatch(id){
   try{const s=await db.collection('sims').doc('kopra_b_'+id).get();if(!s.exists){showToast('Batch tidak ditemukan.',true);return;}
-    _kp.batch=s.data();_kp.verif=null;_kp.rekon=null;_kp.sheetErr=null;renderKopra();window.scrollTo(0,0);}
+    _kp.batch=s.data();_kp.verif=null;_kp.rekon=null;_kp.sheetErr=null;_kp.koreksi=null;renderKopra();window.scrollTo(0,0);}
   catch(e){showToast('Gagal membuka batch: '+e.message,true);}
 }
-function kopraTutupBatch(){_kp.batch=null;_kp.verif=null;_kp.rekon=null;_kp.sheetErr=null;renderKopra();}
+function kopraTutupBatch(){_kp.batch=null;_kp.verif=null;_kp.rekon=null;_kp.sheetErr=null;_kp.koreksi=null;renderKopra();}
 async function _kSimpanBatch(patch,logArgs){
   const b=_kp.batch;Object.assign(b,patch);
   b.histori=(b.histori||[]).concat([{t:new Date().toISOString(),by:_currentUser?.email||'',s:b.status}]);
@@ -611,10 +611,12 @@ function _kRenderBatch(root){
       <div class="bg">${_kStatusTag(b.status)}<button class="btn bsm" onclick="_kUnduh(_kp.batch.file,_kp.batch.txt)">⬇ Unduh lagi</button><button class="btn bsm" onclick="kopraTutupBatch()">← Kembali</button></div>
     </div>
     ${batal?'<div style="margin-top:8px;font-size:12px;color:var(--dn)">Batch ini digantikan export yang lebih baru — jangan dipakai.</div>':''}
+    ${(b.koreksi||[]).length?`<div style="margin-top:8px;font-size:12px;color:var(--wt)">⚠ Batch dikoreksi dari sheet (baris ${[...new Set(b.koreksi.map(k=>k.row))].join(', ')}). "Unduh lagi" tetap memberi file TXT versi saat export, sebelum koreksi.</div>`:''}
   </div>
   <div class="card"><div class="ct">Baris</div><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Ref</th><th>Baris</th><th>Penerima</th><th>Remark</th><th style="text-align:right">Nominal</th></tr></thead><tbody>
     ${b.rows.map(r=>`<tr><td style="font-family:var(--mn);font-size:11px">${_ke(r.ref)}</td><td>${r.row}</td><td>${_ke(r.nama)}<div style="font-size:10px;color:var(--t3)">${_ke(r.bank)} · ${r.tipe}</div></td><td>${_ke(r.remark)}</td><td class="num-cell">${_kFmtNum(r.nominal)}</td></tr>`).join('')}
   </tbody></table></div></div>
+  ${batal?'':_kHtmlKoreksi()}
   ${batal?'':_kHtmlVerif()}
   ${batal?'':`<div class="card"><div class="ct">5 · Status Maker di sheet</div>
     ${b.sheet_done?`<div style="font-size:13px;color:var(--ac)">✓ "${_ke(S.status_done)}" ditulis ke baris ${b.rows.map(r=>r.row).join(', ')} — ${_ke(_kWaktu(b.sheet_done.at))}</div>`
@@ -623,6 +625,102 @@ function _kRenderBatch(root){
       <button class="btn bp bsm" onclick="kopraTulisSheet()" ${verified?'':'disabled'}>Tulis status ke sheet</button>${verified?'':' <span style="font-size:11px;color:var(--t3)">Verifikasi dulu.</span>'}`}
   </div>`}
   ${batal?'':_kHtmlRekon()}`;
+}
+
+// ----- Koreksi dari sheet -----
+// Transfer direvisi setelah export (mis. rekening salah → diganti di sheet dan di
+// Kopra). Batch harus mencatat transfer yang SEBENARNYA terjadi: dari sini
+// dibaca ulang sheet, perbedaan per baris ditampilkan, dan baris yang dicentang
+// diperbarui (bank, rekening, IBU/OBU, biaya, total). Isi lama disimpan di
+// b.koreksi; Dokumen BGN ikut tersinkron lewat _kSimpanBatch.
+function _kNamaMirip(a,b){const f=x=>_kNorm(x).replace(/[^a-z0-9 ]/g,' ').replace(/\b(pt|cv|ud)\b/g,'').replace(/\s+/g,' ').trim();const x=f(a),y=f(b);return !!x&&!!y&&(x===y||x.includes(y)||y.includes(x));}
+function _kBandingKoreksi(b,sheet,S){
+  const out=[];
+  b.rows.forEach(r=>{
+    let t=sheet.rows.find(x=>x.row===r.row),geser=false;
+    if(!t||!_kNamaMirip(t.nama,r.nama)){
+      // Baris bergeser (ada baris disisipkan di atasnya) → cari penerima + keterangan yang sama
+      const c=sheet.rows.filter(x=>_kNamaMirip(x.nama,r.nama)&&_kNorm(x.ket)===_kNorm(r.ket));
+      if(c.length===1){t=c[0];geser=true;}
+      else{out.push({row:r.row,ref:r.ref,nama:r.nama,hilang:true,pesan:c.length?'ada '+c.length+' baris yang mirip di sheet — koreksi manual':'baris ini tidak ditemukan lagi di sheet'});return;}
+    }
+    const bi=_kBankInfo(t.bank,S);
+    const baru={row:t.row,nama:t.nama,rek:t.rek,rekRaw:t.rekRaw,bank:t.bank,nominal:t.nominal,nominalRaw:t.nominalRaw,ket:t.ket,kategori:t.kategori,
+      tipe:bi.tipe||'',bank_kode:bi.kode||'',bank_nama:bi.nama||'',biaya:bi.tipe==='OBU'?(S.biaya_obu||0):0};
+    const lama={row:r.row,nama:r.nama,rek:r.rek,rekRaw:r.rekRaw,bank:r.bank,nominal:r.nominal,nominalRaw:r.nominalRaw,ket:r.ket,kategori:r.kategori,
+      tipe:r.tipe,bank_kode:r.bank_kode||'',bank_nama:r.bank_nama||'',biaya:r.biaya||0};
+    const beda=[];
+    if(lama.rek!==baru.rek)beda.push('rekening');
+    if(_kNorm(lama.bank)!==_kNorm(baru.bank))beda.push('bank');
+    if(lama.tipe!==baru.tipe)beda.push('jenis');
+    if(lama.nominal!==baru.nominal)beda.push('nominal');
+    if(_kNorm(lama.nama)!==_kNorm(baru.nama))beda.push('nama');
+    if(_kNorm(lama.ket)!==_kNorm(baru.ket))beda.push('keterangan');
+    if(_kNorm(lama.kategori)!==_kNorm(baru.kategori))beda.push('kategori');
+    if(geser)beda.push('nomor baris');
+    if(!beda.length)return;
+    const err=bi.err||(!/^\d{5,20}$/.test(baru.rek)?'rekening tidak valid: '+t.rekRaw:'')||(isNaN(baru.nominal)||baru.nominal<=0?'nominal bukan angka':'');
+    const rk=b.rekon&&(b.rekon.hasil||[]).find(h=>h.row===r.row&&h.hasil!=='menunggu'&&h.hasil!=='diabaikan');
+    out.push({row:r.row,ref:r.ref,nama:r.nama,lama,baru,beda,err,
+      berat:beda.includes('nominal')||beda.includes('nama'),rekon:rk?(rk.inv||rk.hasil):null});
+  });
+  return out;
+}
+async function kopraKoreksiBaca(){
+  const b=_kp.batch;_kp.koreksi={loading:true};renderKopra();
+  try{
+    const j=await _kGas({action:'read'});if(!j.ok)throw new Error(j.error||'Gagal membaca sheet.');
+    const S=_kSet();const sheet=_kParseSheet(j.values||[],S);
+    const items=_kBandingKoreksi(b,sheet,S);
+    items.forEach(it=>{it.pilih=!!it.baru&&!it.err&&!it.berat;});
+    _kp.koreksi={items,at:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
+    try{const h=await db.collection('sims').doc('bgn_h_'+b.tgl.replace(/-/g,'')).get();_kp.koreksi.bgnOk=!!(h.exists&&h.data().approved);}catch(e){}
+  }catch(e){_kp.koreksi={err:e.message};}
+  renderKopra();
+}
+function kopraKoreksiPilih(row,on){const it=_kp.koreksi.items.find(x=>x.row===row);if(it)it.pilih=on;renderKopra();}
+function _kHtmlKoreksi(){
+  const K=_kp.koreksi;const b=_kp.batch;const S=_kSet();
+  const nK=(b.koreksi||[]).length;
+  let h=`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="ct" style="margin:0">Koreksi dari sheet</div>
+    <button class="btn bsm" onclick="kopraKoreksiBaca()" ${K&&K.loading?'disabled':''}>${K&&K.loading?'Membaca…':'Bandingkan dengan sheet'}</button></div>
+    <div style="font-size:12px;color:var(--t2);margin-top:4px">Kalau transfer direvisi setelah file ini diexport (rekening/bank salah lalu diganti di sheet dan di Kopra), perbarui batch supaya mencatat transfer yang sebenarnya — biaya antar bank, rekonsiliasi, dan Dokumen BGN memakai data ini.${nK?' Sudah dikoreksi '+nK+'×.':''}</div>`;
+  if(K&&K.err)h+=`<div style="color:var(--dn);font-size:12px;margin-top:8px">${_ke(K.err)}</div>`;
+  if(K&&K.items){
+    if(!K.items.length)h+=`<div style="font-size:12px;color:var(--ac);margin-top:8px">✓ Semua ${b.n} baris sama dengan sheet (dibaca ${_ke(K.at)}).</div>`;
+    else{
+      const sel=K.items.filter(x=>x.pilih&&x.baru);
+      const dB=sel.reduce((s,x)=>s+(x.baru.biaya-x.lama.biaya),0),dT=sel.reduce((s,x)=>s+(x.baru.nominal-x.lama.nominal),0);
+      h+=`<div style="overflow-x:auto;margin-top:8px"><table class="tbl"><thead><tr><th></th><th>Baris</th><th>Penerima</th><th>Saat export</th><th>Sekarang di sheet</th><th>Catatan</th></tr></thead><tbody>
+      ${K.items.map(x=>{
+        if(x.hilang)return `<tr><td></td><td>${x.row}</td><td>${_ke(x.nama)}</td><td colspan="2"></td><td style="font-size:11px;color:var(--dn)">${_ke(x.pesan)}</td></tr>`;
+        const f=v=>`${_ke(v.bank)} ${_ke(v.rekRaw||v.rek)} · ${v.tipe}${v.biaya?' +'+_kFmtNum(v.biaya):''}<div style="font-size:10px;color:var(--t3)">${_ke(v.nama)} · ${_kFmtNum(v.nominal)}${v.row!==x.row?' · baris '+v.row:''}</div>`;
+        const cat=[x.err&&'⛔ '+x.err,x.berat&&'⚠ '+x.beda.filter(d=>d==='nominal'||d==='nama').join(' & ')+' berubah — centang hanya kalau transfernya memang begitu',x.rekon&&'⚠ sudah direkonsiliasi ('+x.rekon+') — pembayaran di SIMS tidak ikut diubah'].filter(Boolean);
+        return `<tr><td><input type="checkbox" ${x.pilih?'checked':''} ${x.err?'disabled':''} onchange="kopraKoreksiPilih(${x.row},this.checked)"></td><td>${x.row}</td><td>${_ke(x.nama)}<div style="font-size:10px;color:var(--t3)">berubah: ${x.beda.join(', ')}</div></td>
+          <td style="font-size:12px">${f(x.lama)}</td><td style="font-size:12px">${f(x.baru)}</td><td style="font-size:11px;min-width:160px">${cat.map(c=>`<div style="color:${c[0]==='⛔'?'var(--dn)':'var(--wt)'}">${_ke(c)}</div>`).join('')}</td></tr>`;}).join('')}
+      </tbody></table></div>
+      ${K.bgnOk?'<div style="font-size:12px;color:var(--wt);margin-top:6px">⚠ Dokumen BGN tanggal ini sudah disetujui — setelah koreksi, cek ulang di halaman Dokumen BGN.</div>':''}
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <div style="font-size:12px;color:var(--t2)">${sel.length} baris dipilih · biaya antar bank ${dB>=0?'+':''}${_kFmtNum(dB)}${dT?' · total transfer '+(dT>0?'+':'')+_kFmtNum(dT):''} → ${_kFmtNum(b.biaya+dB)}</div>
+        <button class="btn bp bsm" onclick="kopraKoreksiSimpan()" ${sel.length?'':'disabled'}>Simpan koreksi</button></div>`;
+    }
+  }
+  return h+'</div>';
+}
+async function kopraKoreksiSimpan(){
+  if(!_kSiap())return;
+  const b=_kp.batch;const K=_kp.koreksi;if(!K||!K.items)return;
+  const sel=K.items.filter(x=>x.pilih&&x.baru&&!x.err);if(!sel.length)return;
+  if(!confirm('Perbarui '+sel.length+' baris batch '+b.file+' sesuai sheet?\n\n'+sel.map(x=>'Baris '+x.row+' '+x.nama+': '+x.lama.bank+' '+x.lama.rek+' → '+x.baru.bank+' '+x.baru.rek+(x.lama.nominal!==x.baru.nominal?' · '+_kFmtNum(x.lama.nominal)+' → '+_kFmtNum(x.baru.nominal):'')).join('\n')))return;
+  const at=new Date().toISOString(),by=_currentUser?.email||'';
+  const rows=b.rows.map(r=>{const x=sel.find(s=>s.row===r.row);return x?Object.assign({},r,x.baru):r;});
+  const total=rows.reduce((s,r)=>s+(r.nominal||0),0),biaya=rows.reduce((s,r)=>s+(r.biaya||0),0);
+  const koreksi=(b.koreksi||[]).concat(sel.map(x=>({t:at,by,row:x.row,ref:x.ref,beda:x.beda,lama:x.lama,baru:x.baru})));
+  const ix=_kp.doc.batches_idx.find(y=>y.id===b.id);if(ix){ix.total=total;ix.rows=rows.map(r=>r.row);}
+  const det=sel.map(x=>'baris '+x.row+' '+x.nama+': '+x.lama.bank+' '+x.lama.rek+' → '+x.baru.bank+' '+x.baru.rek+(x.lama.nominal!==x.baru.nominal?' ('+_kFmtNum(x.lama.nominal)+' → '+_kFmtNum(x.baru.nominal)+')':'')).join('; ');
+  try{await _kSimpanBatch({rows,total,biaya,koreksi},['koreksi_kopra','Koreksi batch Kopra dari sheet','kopra',b.id,b.file,det+' · biaya '+_kFmtNum(b.biaya)+' → '+_kFmtNum(biaya)]);}
+  catch(e){showToast('Gagal menyimpan koreksi: '+e.message,true);return;}
+  _kp.koreksi=null;showToast('Batch dikoreksi — Dokumen BGN '+_kFmtTgl(b.tgl)+' ikut diperbarui.');renderKopra();
 }
 
 function _kHtmlVerif(){

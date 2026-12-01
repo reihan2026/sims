@@ -16,7 +16,7 @@ auth.onAuthStateChanged(user=>{
     document.getElementById('user-avatar').textContent=name.substring(0,2).toUpperCase();
     // Akun tim keuangan dapur: hanya halaman Dokumen BGN, sims/data tidak dimuat
     bgnCekDapur().then(dapur=>{if(dapur){bgnModeDapur();return;}
-    loadAllData().then(()=>{normalizeDapurRefs();syncPassthroughInvV();syncMissingPTInvD();syncPTInvDTotals();if(syncTerimaOtomatis())saveData(['po']);initUserProfile();renderDashboard();renderPOShortcut();initNavHistory();updateDL();});
+    loadAllData().then(()=>{normalizeDapurRefs();syncPassthroughInvV();syncMissingPTInvD();syncPTInvDTotals();if(syncTerimaOtomatis())saveData(['po']);initUserProfile();renderDashboard();renderPOShortcut();initNavHistory();updateDL();if(typeof bgnBukaDariUrl==='function')bgnBukaDariUrl();});
     });
   } else {
     _currentUser=null;

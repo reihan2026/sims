@@ -23,7 +23,7 @@ const BGN_LABEL={spm_bb:'SPM Bahan Baku',spm_ops:'SPM Operasional',kuitansi:'Kui
 const BGN_KEL={bb:'bahan baku',ops:'operasional',ins:'Insentif Fasilitas'};
 const BGN_KEL_DOK={bb:'spm_bb',ops:'spm_ops',ins:'kuitansi'};
 const BGN_STATUS={tunggu:'Menunggu dokumen',acuan:'Menunggu data transfer',selisih:'Ada selisih',siap:'Siap disetujui',tolak:'Ditolak',ok:'Disetujui'};
-const BGN_DEFAULT={nama_ttd:'Reihan Putra Utama',tarif_insentif:2000,ttd_lebar:1.6,ttd_turun:0.35,dapur_emails:[]};
+const BGN_DEFAULT={nama_ttd:'Reihan Putra Utama',tarif_insentif:2000,ttd_lebar:1.6,ttd_turun:0.35,dapur_emails:[],notify_url:'',notify_token:''};
 const BGN_CDN={
   pdfjs:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
@@ -495,6 +495,7 @@ function _bStatusHitung(d,H){
 function _bPerbaruiStatus(){
   const d=_bg.day;if(!d||!d.tgl)return;
   const H=_bHasil();const st=_bStatusHitung(d,H);
+  _bCekNotif(d,H,st);
   if(d.status===st&&d.nx===H.x)return;
   const docs=d.docs||{};if(!Object.keys(docs).length&&!d.acuan)return;
   const L=docs.lpdh&&docs.lpdh.parsed;const n=BGN_JENIS.filter(j=>docs[j]).length;
@@ -502,6 +503,62 @@ function _bPerbaruiStatus(){
   if(L&&typeof L.saldo==='number')ent.saldo=L.saldo;if(L&&typeof L.topup==='number')ent.topup=L.topup;
   _bRefHari(d.tgl).set({tgl:d.tgl,status:st,nx:H.x,nw:H.w},{merge:true}).catch(e=>console.warn('[BGN] status:',e));
   _bRefIdx().set({hari:{[d.tgl]:ent}},{merge:true}).then(()=>{if(_bg.idx){_bg.idx[d.tgl]=Object.assign({},_bg.idx[d.tgl],ent);_bg.hari=Object.keys(_bg.idx).sort().reverse().slice(0,21).map(t=>Object.assign({tgl:t},_bg.idx[t]));}}).catch(e=>console.warn('[BGN] idx:',e));
+}
+// ----- Email notifikasi ke pemilik (Apps Script notify_bgn) -----
+// Dikirim sekali per tanggal + kombinasi versi dokumen, saat status jadi "Siap
+// disetujui", dari browser siapa pun yang mengupload kecuali pemilik sendiri.
+function _bSig(d){return BGN_JENIS.map(j=>(d.docs&&d.docs[j]&&d.docs[j].versi)||0).join('.');}
+function _bCekNotif(d,H,st){
+  if(st!==BGN_STATUS.siap||_bIsOwner())return;
+  const S=_bS();if(!S.notify_url||!S.notify_token)return;
+  const sig=_bSig(d);if(d.notif&&d.notif.sig===sig)return;
+  if(_bg.notifKirim===d.tgl+sig)return;_bg.notifKirim=d.tgl+sig;
+  _bKirimNotif(d,H,sig,false).catch(e=>console.warn('[BGN] notif:',e));
+}
+function _bBarisNotif(d,H){
+  const A=d.acuan||{rows:[]};const P=j=>(d.docs[j]&&d.docs[j].parsed)||{};
+  const out=[
+    'SPM Bahan Baku '+(P('spm_bb').nomor||'')+': '+_bRp(_bSum(A,'bb')),
+    'SPM Operasional '+(P('spm_ops').nomor||'')+': '+_bRp(_bSum(A,'ops')),
+    'Kuitansi '+(P('kuitansi').nomor||'')+': '+_bRp(_bSum(A,'ins')),
+    'LPDH: usulan top up '+_bRp(P('lpdh').topup)+', saldo akhir VA '+_bRp(P('lpdh').saldo),
+    'Diupload oleh '+[...new Set(BGN_JENIS.map(j=>d.docs[j]&&d.docs[j].by).filter(Boolean))].join(', ')];
+  const w=[];Object.keys(H.per||{}).forEach(j=>(H.per[j]||[]).forEach(i=>{if(i.lv==='w')w.push(BGN_LABEL[j]+': '+i.m);}));
+  if(w.length)out.push(w.length+' peringatan: '+w.slice(0,5).join(' | '));
+  return out;
+}
+async function _bPanggilNotif(payload){
+  const S=_bS();
+  let res;try{res=await fetch(S.notify_url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:'notify_bgn',token:S.notify_token},payload))});}
+  catch(e){throw new Error('Apps Script tidak bisa dihubungi ('+e.message+').');}
+  let j;try{j=await res.json();}catch(e){throw new Error('Balasan Apps Script bukan JSON — cek URL dan deploy versi terbaru.');}
+  if(!j.ok)throw new Error(j.error||'Gagal mengirim email.');
+  return j;
+}
+async function _bKirimNotif(d,H,sig,uji){
+  const url=location.origin+location.pathname+'?bgn='+d.tgl;
+  const ref=_bRefHari(d.tgl);
+  try{
+    const j=await _bPanggilNotif({tgl:d.tgl,tgl_label:_bFmtTgl(d.tgl),sig,baris:_bBarisNotif(d,H),url,uji:!!uji});
+    if(!uji)await ref.set({notif:{sig,at:new Date().toISOString(),by:_bEmail(),ok:true,skip:!!j.skip}},{merge:true});
+    return j;
+  }catch(e){
+    if(!uji)await ref.set({notif:{sig,at:new Date().toISOString(),by:_bEmail(),ok:false,err:e.message}},{merge:true}).catch(()=>{});
+    throw e;
+  }
+}
+async function bgnUjiNotif(){
+  const d={tgl:_bg.tgl,docs:(_bg.day&&_bg.day.docs)||{},acuan:(_bg.day&&_bg.day.acuan)||{rows:[]}};
+  try{const j=await _bPanggilNotif({tgl:d.tgl,tgl_label:_bFmtTgl(d.tgl),sig:'0',baris:['Email uji — kalau ini sampai, notifikasi sudah siap.'],url:location.origin+location.pathname+'?bgn='+d.tgl,uji:true});
+    showToast('Email uji terkirim'+(j.kuota!=null?' (sisa kuota hari ini '+j.kuota+')':'')+'. Cek kotak masuk.');}
+  catch(e){showToast('Gagal: '+e.message,true);}
+}
+function bgnBuatToken(){const a=new Uint8Array(18);crypto.getRandomValues(a);document.getElementById('bgn-set-ntoken').value=[...a].map(b=>b.toString(16).padStart(2,'0')).join('');}
+// Link dari email: ?bgn=YYYY-MM-DD → buka halaman Dokumen BGN di tanggal itu
+function bgnBukaDariUrl(){
+  const m=location.search.match(/[?&]bgn=(\d{4}-\d{2}-\d{2})/);if(!m)return;
+  _bg.tgl=m[1];_bg.dayFor=null;nav('bgn');
+  history.replaceState(history.state,'',location.pathname);
 }
 function _bTag(s){const c={[BGN_STATUS.ok]:'tok',[BGN_STATUS.siap]:'tin',[BGN_STATUS.selisih]:'tno',[BGN_STATUS.tolak]:'tno',[BGN_STATUS.tunggu]:'twn',[BGN_STATUS.acuan]:'twn'}[s]||'tgr';return '<span class="tag '+c+'">'+_be(s||'—')+'</span>';}
 
@@ -572,6 +629,7 @@ function _bHtmlAksi(d,H,st){
   else if(H.tanpaAcuan)h+='<div style="font-size:12px;color:var(--t3)">Menunggu data transfer Kopra.</div>';
   else if(H.x)h+=`<div style="font-size:12px;color:var(--dn)">Masih ada ${H.x} selisih ⛔ — dokumen belum bisa disetujui. Tim dapur memperbaiki lalu upload ulang.</div>`;
   else h+=`<div style="font-size:12px;color:var(--t2)">Keempat dokumen cocok dengan transfer Kopra${H.w?' ('+H.w+' peringatan ⚠ — baca dulu)':''}. ${owner?'':'Menunggu persetujuan pemilik.'}</div>`;
+  if(d.notif&&d.notif.sig===_bSig(d)&&!ok)h+=`<div style="font-size:11px;margin-top:4px;color:${d.notif.ok?'var(--t3)':'var(--wt)'}">${d.notif.ok?'✉ Email pemberitahuan ke pemilik terkirim '+_be(_bWaktu(d.notif.at)):'⚠ Email pemberitahuan gagal: '+_be(d.notif.err||'')+(owner?'':' — kabari pemilik lewat WhatsApp.')}</div>`;
   if(owner&&lengkap&&!ok){
     h+=`<div class="bg" style="margin-top:10px">
       <button class="btn bp bsm" onclick="bgnSiapkanTtd(true)" ${_bg.busy?'disabled':''}>${H.x?'Pratinjau tanda tangan':'Setujui &amp; tanda tangani…'}</button>
@@ -592,6 +650,12 @@ function _bHtmlSetting(){
       <label>Lebar tanda tangan (× lebar nama)<input type="number" step="0.1" id="bgn-set-lebar" value="${S.ttd_lebar}" style="width:100%"></label>
       <label>Turun di bawah garis nama (× tinggi huruf)<input type="number" step="0.05" id="bgn-set-turun" value="${S.ttd_turun}" style="width:100%"></label>
     </div>
+    <div style="margin-top:14px;font-size:12px"><b>Email notifikasi</b> — saat keempat dokumen cocok (status Siap disetujui), Apps Script mengirim email ke alamat di Script properties <code>NOTIFY_TO</code>. Token ini terpisah dari token Export Kopra dan hanya bisa mengirim email ke Anda.
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:6px">
+        <label>URL Web App Apps Script<input type="text" id="bgn-set-nurl" value="${_be(S.notify_url||((typeof _kp!=='undefined'&&_kp.doc&&_kp.doc.settings&&_kp.doc.settings.gas_url)||''))}" style="width:100%"></label>
+        <label>Token notifikasi (= NOTIFY_TOKEN)<span style="display:flex;gap:4px"><input type="text" id="bgn-set-ntoken" value="${_be(S.notify_token||'')}" style="flex:1;font-family:var(--mn)"><button class="btn bxs" type="button" onclick="bgnBuatToken()">Buat</button></span></label>
+      </div>
+      <button class="btn bxs" style="margin-top:6px" onclick="bgnUjiNotif()" ${S.notify_url&&S.notify_token?'':'disabled'}>Kirim email uji</button>${S.notify_url&&S.notify_token?'':' <span style="color:var(--t3)">Simpan URL & token dulu.</span>'}</div>
     <button class="btn bp bsm" style="margin-top:10px" onclick="bgnSimpanSetting()">Simpan setting</button>
     <div style="margin-top:14px;font-size:12px"><b>Gambar tanda tangan</b> — PNG/JPG tanda tangan di kertas putih; latar putih dibuang otomatis. Setelah rules di bawah dipasang, hanya akun Anda yang bisa membacanya.
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
@@ -638,7 +702,9 @@ async function bgnSimpanSetting(){
   if(emails.some(e=>tim.includes(e)||e===_bg.cfg.owner_email)){showToast('Email tim dapur tidak boleh sama dengan email tim SIMS / pemilik.',true);return;}
   if(!tim.includes(_bg.cfg.owner_email))tim.unshift(_bg.cfg.owner_email);
   const settings=Object.assign({},_bS(),{nama_ttd:v('bgn-set-nama').trim()||BGN_DEFAULT.nama_ttd,tarif_insentif:parseInt(v('bgn-set-tarif'),10)||0,
-    ttd_lebar:parseFloat(v('bgn-set-lebar'))||BGN_DEFAULT.ttd_lebar,ttd_turun:parseFloat(v('bgn-set-turun'))||0});
+    ttd_lebar:parseFloat(v('bgn-set-lebar'))||BGN_DEFAULT.ttd_lebar,ttd_turun:parseFloat(v('bgn-set-turun'))||0,
+    notify_url:v('bgn-set-nurl').trim(),notify_token:v('bgn-set-ntoken').trim()});
+  if(settings.notify_url&&!/^https:\/\/script\.google\.com\//.test(settings.notify_url)){showToast('URL notifikasi harus URL Web App Apps Script (https://script.google.com/…).',true);return;}
   const cfg=Object.assign({},_bg.cfg,{dapur_emails:emails,tim_emails:tim,settings});
   try{await _bRefCfg().set(cfg);}catch(e){showToast('Gagal simpan: '+e.message,true);return;}
   _bg.cfg=cfg;addLog('bgn_setting','Setting Dokumen BGN','bgn','','',`tim dapur: ${emails.join(', ')||'-'} · ttd ${settings.nama_ttd} · insentif/PM ${settings.tarif_insentif}`);

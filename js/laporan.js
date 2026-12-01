@@ -111,8 +111,10 @@ function buildLaporanData(poId){
       hv_po_item:item.harga_vendor,hv_konversi:!!bestIvItem?.konv});
   });
 
-  const totalModalVendor=Object.values(vendorMap).reduce((s,v)=>s+v.total,0);
-  return{po,invVs,invDs,t,vendorMap,totalOngkir,totalCashback,totalInvD,totalTerima,byHari,totalModalVendor,invDItemMap,passThroughInvVIds};
+  // modalPO: bruto (sudah termasuk ongkir) − retur − stok dialihkan + stok masuk
+  const mp=modalPO(po,invVs);
+  const totalModalVendor=mp.modal;
+  return{po,invVs,invDs,t,vendorMap,totalOngkir,totalCashback,totalInvD,totalTerima,byHari,totalModalVendor,mp,invDItemMap,passThroughInvVIds};
 }
 
 function openLaporanPO(poId){
@@ -123,7 +125,7 @@ function openLaporanPO(poId){
 }
 
 function renderLaporanHTML(d){
-  const{po,t,vendorMap,totalOngkir,totalCashback,totalInvD,totalTerima,byHari,invVs,invDs,totalModalVendor,invDItemMap,passThroughInvVIds}=d;
+  const{po,t,vendorMap,totalOngkir,totalCashback,totalInvD,totalTerima,byHari,invVs,invDs,totalModalVendor,mp,invDItemMap,passThroughInvVIds}=d;
 
   // Pre-compute allItems and vMarginMap — margin = harga_dapur - harga_vendor (actual)
   const allItems=[];
@@ -418,7 +420,7 @@ function renderLaporanHTML(d){
   // pembulatan konversi satuan — tanpa penjelasan ini kedua angka tampak
   // bertentangan padahal keduanya benar.
   if(marginBersih!==null){
-    const selisihRekon=marginBersih-totalItemMargin-totalCashback+totalOngkir;
+    const selisihRekon=marginBersih-totalItemMargin-totalCashback+totalOngkir-mp.retur+mp.alihMasuk;
     const barisRekon=(l,v,tanda)=>`<tr><td style="padding:3px 8px;color:#666">${l}</td><td style="padding:3px 8px;text-align:right;font-family:monospace;color:#666">${tanda}${fmtF(Math.abs(v))}</td></tr>`;
     itemMarginHtml+=`<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:10px;background:#fafafa">
       <tbody>
@@ -426,6 +428,8 @@ function renderLaporanHTML(d){
         ${barisRekon('Jumlah margin per item',totalItemMargin,'')}
         ${totalCashback?barisRekon('Cashback (tingkat invoice, tidak per item)',totalCashback,'+ '):''}
         ${totalOngkir?barisRekon('Ongkos kirim (tingkat invoice)',totalOngkir,'− '):''}
+        ${mp.retur?barisRekon('Retur vendor (mengurangi modal)',mp.retur,'+ '):''}
+        ${mp.alihMasuk?barisRekon('Stok dari PO lain (ditagih di PO ini)',mp.alihMasuk,'− '):''}
         ${Math.abs(selisihRekon)>=1?barisRekon('Selisih pembulatan / konversi satuan',selisihRekon,selisihRekon>=0?'+ ':'− '):''}
         <tr style="border-top:1px solid #ccc;font-weight:700"><td style="padding:4px 8px">Margin bersih PO</td><td style="padding:4px 8px;text-align:right;font-family:monospace;color:${marginBersih>=0?'#16a34a':'#dc2626'}">${fmtF(marginBersih)}</td></tr>
       </tbody></table>`;
@@ -889,7 +893,7 @@ function _lkBuildData(from,to,poIds){
     const ivs=allInvV.filter(iv=>iv.po_id===po.id);
     const ids=allInvD.filter(d=>d.po_id===po.id);
     const revenue=ids.reduce((s,d)=>s+(d.total||0),0);
-    const modal=ivs.reduce((s,iv)=>s+(iv.total||0),0);
+    const modal=modalPO(po,ivs).modal; // − retur − stok dialihkan + stok masuk
     const ongkir=ivs.reduce((s,iv)=>s+(iv.ongkir||0),0);
     const cashback=ivs.reduce((s,iv)=>s+(iv.cashbacks||[]).reduce((sc,c)=>sc+c.jumlah,0),0);
     // modal (iv.total) SUDAH termasuk ongkir — jangan kurangkan ongkir lagi di
@@ -904,7 +908,7 @@ function _lkBuildData(from,to,poIds){
     ivs.forEach(iv=>{
       const v=iv.vendor||'(tanpa vendor)';
       if(!byVendor[v])byVendor[v]={modal:0,ongkir:0,cashback:0};
-      byVendor[v].modal+=iv.total||0;byVendor[v].ongkir+=iv.ongkir||0;
+      byVendor[v].modal+=(iv.total||0)-(iv.returs||[]).reduce((sr,r)=>sr+(r.val||0),0);byVendor[v].ongkir+=iv.ongkir||0;
       byVendor[v].cashback+=(iv.cashbacks||[]).reduce((sc,c)=>sc+c.jumlah,0);
     });
     ids.forEach(d=>{

@@ -64,7 +64,7 @@ function buildRingkasan(pos,invvs,invds){
     const ivs=(invvs||[]).filter(v=>v.po_id===po.id);
     const ids=(invds||[]).filter(d=>d.po_id===po.id);
     const revenue=ids.reduce((s,d)=>s+(d.total||0),0);
-    const modal=ivs.reduce((s,v)=>s+(v.total||0),0);
+    const modal=modalPO(po,ivs).modal; // − retur − stok dialihkan + stok masuk
     const ongkir=ivs.reduce((s,v)=>s+(v.ongkir||0),0);
     const cashback=ivs.reduce((s,v)=>s+(v.cashbacks||[]).reduce((sc,c)=>sc+c.jumlah,0),0);
     // modal (v.total) SUDAH termasuk ongkir — jangan dikurangkan lagi di sini,
@@ -88,7 +88,7 @@ function buildRingkasan(pos,invvs,invds){
       const v=iv.vendor||'(tanpa vendor)';
       vendorSet.add(v);
       if(!r.byVendor[v])r.byVendor[v]={modal:0,ongkir:0,cashback:0};
-      r.byVendor[v].modal+=iv.total||0;
+      r.byVendor[v].modal+=(iv.total||0)-(iv.returs||[]).reduce((sr,x)=>sr+(x.val||0),0);
       r.byVendor[v].ongkir+=iv.ongkir||0;
       r.byVendor[v].cashback+=(iv.cashbacks||[]).reduce((sc,c)=>sc+c.jumlah,0);
     });

@@ -175,15 +175,15 @@ function renderDashboard(){
   // Grafik profit bersih per bulan (5 bulan terakhir, urut kronologis).
   // Rumus angka tidak diubah dari versi daftar sebelumnya; rinciannya di tooltip.
   const _mk=monthKeys.slice(0,5).reverse();
-  const _mb=_mk.map(k=>{const mo=monthly[k];return mo.margin-mo.ongkir+mo.cashback;});
+  const _mb=_mk.map(k=>{const mo=monthly[k];return mo.margin+mo.cashback;}); // margin (poTotals/arsip) sudah dikurangi ongkir
   const _max=Math.max(1,..._mb.map(Math.abs));
   // Rincian per bulan di bawah grafik (terbaru di atas) — isi sama dengan rekap
   // lama, supaya tetap terbaca di HP (tooltip grafik tidak ada tanpa kursor).
   // Panah tren membandingkan margin bersih dengan margin bersih bulan sebelumnya.
   const _rekapList=`<div style="margin-top:12px">${monthKeys.slice(0,5).map((k,i)=>{
-    const mo=monthly[k];const mb=mo.margin-mo.ongkir+mo.cashback;
+    const mo=monthly[k];const mb=mo.margin+mo.cashback;
     const pct=mo.tp>0?(mb/mo.tp*100).toFixed(1):null;
-    const pk=monthKeys[i+1];const pmb=pk?monthly[pk].margin-monthly[pk].ongkir+monthly[pk].cashback:null;
+    const pk=monthKeys[i+1];const pmb=pk?monthly[pk].margin+monthly[pk].cashback:null;
     const trend=pmb===null?'':mb>pmb?'↑':mb<pmb?'↓':'';
     const isCur=k===thisMonth;
     const bln=new Date(k+'-01').toLocaleDateString('id-ID',{year:'numeric',month:'short'});

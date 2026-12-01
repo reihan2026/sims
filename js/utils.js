@@ -52,6 +52,23 @@ function poTotals(po){
   return{tp:tpAll,tv,margin:tp-tv-totalOngkir,tpFilled:tp,wv,total:aktif.length,ongkir:totalOngkir};
 }
 
+// Modal (biaya) PO berbasis invoice vendor — SATU-SATUNYA tempat rumus ini.
+// Dipakai Daftar PO, Detail PO, Laporan PO, Laporan Keuangan, buildRingkasan.
+// - bruto: Σ invV.total, SUDAH termasuk ongkir (jangan kurangkan ongkir lagi)
+// - retur: Σ retur vendor — uang yang tidak jadi dibayar, mengurangi modal
+//   (keputusan user 2026-12-01, menggantikan "COGS gross")
+// - alihKeluar: item PO ini yang ditagih ke dapur di PO lain (item.alih) —
+//   biayanya ikut pindah ke PO tujuan supaya margin kedua PO sama-sama benar
+// - alihMasuk: snapshot di po.alih_masuk (bukan lookup ke PO asal, supaya
+//   tetap benar walau PO asal sudah diarsipkan)
+function modalPO(po,invVs){
+  const bruto=(invVs||[]).reduce((s,v)=>s+(v.total||0),0);
+  const retur=(invVs||[]).reduce((s,v)=>s+(v.returs||[]).reduce((a,r)=>a+(r.val||0),0),0);
+  const alihKeluar=(po?.items||[]).reduce((s,i)=>s+(i.alih&&!i.batal?(i.alih.biaya||0):0),0);
+  const alihMasuk=(po?.alih_masuk||[]).reduce((s,a)=>s+(a.biaya||0),0);
+  return{bruto,retur,alihKeluar,alihMasuk,modal:bruto-retur-alihKeluar+alihMasuk};
+}
+
 // ===== RENDER CACHE =====
 // Computed once per render cycle, invalidated on data change
 // Avoids O(n²) re-computation inside loops

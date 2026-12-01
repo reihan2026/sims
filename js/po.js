@@ -28,10 +28,10 @@ function renderDaftar(){
     const t=poTotals(po);
     const myV=invV.filter(v=>v.po_id===po.id);const myD=invD.filter(d=>d.po_id===po.id);
     const tInvD=myD.reduce((s,d)=>s+d.total,0);
-    const tInvV=myV.reduce((s,iv)=>s+iv.total,0);
-    const tOngkir=myV.reduce((s,iv)=>s+(iv.ongkir||0),0);
+    // modalPO: invV.total sudah termasuk ongkir, dikurangi retur & stok dialihkan
+    const tModal=modalPO(po,myV).modal;
     const tCB=myV.reduce((s,iv)=>s+(iv.cashbacks||[]).reduce((a,c)=>a+c.jumlah,0),0);
-    const m=tInvD>0?tInvD-tInvV-tOngkir+tCB:t.margin;
+    const m=tInvD>0?tInvD-tModal+tCB:t.margin;
     const mc=m>0?'mpos':m<0?'mneg':'mzero';
     const kirimOk=aktifItems(po).filter(i=>i.status_kirim==='diterima').length;
     const pct=t.total>0?Math.round(t.wv/t.total*100):0;
@@ -337,18 +337,23 @@ window._spekVisible=false; // default: spek tersembunyi
 
 function detMetrics(po,t,invVs,invDs){
   const _tInvD=(invDs||[]).reduce((s,d)=>s+d.total,0);
-  const _tInvV=(invVs||[]).reduce((s,iv)=>s+iv.total,0);
-  const _tOngkir=(invVs||[]).reduce((s,iv)=>s+(iv.ongkir||0),0);
+  // modalPO: invV.total sudah termasuk ongkir (dulu dikurangkan 2x di sini),
+  // dikurangi retur vendor & biaya item yang ditagih di PO lain.
+  const _mp=modalPO(po,invVs);
+  const _tInvV=_mp.bruto;
   const _tCB=(invVs||[]).reduce((s,iv)=>s+(iv.cashbacks||[]).reduce((a,c)=>a+c.jumlah,0),0);
-  const mBersih=_tInvD>0?_tInvD-_tInvV-_tOngkir+_tCB:(t.wv>0?t.margin+_tCB:null);
-  const modalVal=_tInvV>0?_tInvV:(t.wv>0?t.tv:null);
+  const mBersih=_tInvD>0?_tInvD-_mp.modal+_tCB:(t.wv>0?t.margin+_tCB:null);
+  const modalVal=_tInvV>0?_mp.modal:(t.wv>0?t.tv:null);
+  const _mpRinci=[_mp.retur?'retur −'+fmt(_mp.retur):'',_mp.alihKeluar?'dialihkan −'+fmt(_mp.alihKeluar):'',_mp.alihMasuk?'dari PO lain +'+fmt(_mp.alihMasuk):''].filter(Boolean).join(' · ');
   const marginSub=_tInvD>0?'dari invoice dapur':t.wv>0?'estimasi':'—';
   return`<div class="mg">
     <div class="met"><div class="ml">Nilai PO</div><div class="mv num">${fmt(t.tp)}</div></div>
-    <div class="met"><div class="ml">Modal vendor</div><div class="mv num ${!_tInvV&&t.wv<t.total?'a':''}">${modalVal!==null?fmt(modalVal):'—'}</div><div class="ms">${_tInvV>0?(invVs||[]).length+' inv':t.wv+'/'+t.total+' terisi'}</div></div>
+    <div class="met"><div class="ml">Modal vendor</div><div class="mv num ${!_tInvV&&t.wv<t.total?'a':''}">${modalVal!==null?fmt(modalVal):'—'}</div><div class="ms">${_tInvV>0?(invVs||[]).length+' inv'+(_mpRinci?' · '+_mpRinci:''):t.wv+'/'+t.total+' terisi'}</div></div>
     <div class="met"><div class="ml">Margin bersih</div><div class="mv num ${mBersih===null?'':mBersih>=0?'g':'r'}">${mBersih!==null?fmt(mBersih):'—'}</div><div class="ms">${marginSub}</div></div>
     <div class="met kirim-ui"><div class="ml">Progres kirim</div><div class="mv">${aktifItems(po).filter(i=>i.status_kirim==='diterima').length}/${t.total}</div><div class="ms">item diterima</div></div>
-  </div>`;
+  </div>${(po.alih_masuk||[]).length?`<div style="padding:8px 11px;background:var(--ibg);border:1px solid var(--ib);border-radius:var(--r);font-size:12px;color:var(--it);margin:-4px 0 12px">
+    <b>Stok dari PO lain</b> — ditagih ke dapur di PO ini, biayanya ikut dihitung di modal PO ini:
+    ${po.alih_masuk.map(a=>`<div style="font-family:var(--mn);margin-top:3px">${a.dari_no} · ${a.nama} ${a.qty} ${a.satuan}${a.hari?' ('+a.hari+')':''} · ${fmtF(a.biaya)}</div>`).join('')}</div>`:''}`;
 }
 
 function detNextSteps(id,po,invV,invD){
@@ -410,7 +415,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
     const dls=items.filter(i=>i.deadline).map(i=>i.deadline).sort();
     const dl=dls[0]||'';const diff=dl?diffDays(dl):null;
     const dlCls=diff===null?'':diff<0?'r':diff===0?'r':diff<=1?'a':'g';
-    const _isItemDone=i=>{const idx=i._idx;const ivObj=itemInvV[idx];const idObj=itemInvD[idx];const isPT=itemPassthrough.has(idx);const s3=i.status_kirim==='diterima';return isPT?(!!ivObj&&ivObj.bayar_status==='lunas'&&s3):(!!ivObj&&ivObj.bayar_status==='lunas'&&s3&&!!idObj&&idObj.terima_status==='lunas');};
+    const _isItemDone=i=>{const idx=i._idx;const ivObj=itemInvV[idx];const idObj=itemInvD[idx];const isPT=itemPassthrough.has(idx)||!!i.alih;const s3=i.status_kirim==='diterima';return isPT?(!!ivObj&&ivObj.bayar_status==='lunas'&&s3):(!!ivObj&&ivObj.bayar_status==='lunas'&&s3&&!!idObj&&idObj.terima_status==='lunas');};
     const _aktifHari=items.filter(i=>!i.batal);
     const hariDone=_aktifHari.length>0&&_aktifHari.every(_isItemDone);
     const hariBelum=hariDone?0:_aktifHari.filter(i=>!_isItemDone(i)).length;
@@ -443,7 +448,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       const iv2=displayHargaV?(item.qty||0)*displayHargaV:null;
       const im=iv2!==null?ip-iv2:null;
       const mc=im===null?'mzero':im>0?'mpos':'mneg';
-      const isPT=itemPassthrough.has(idx);
+      const isPT=itemPassthrough.has(idx)||!!item.alih; // alih: ditagih ke dapur di PO lain
       const s2w=ivObj&&ivObj.bayar_status!=='lunas';
       const s3=item.status_kirim==='diterima';const s3w=item.status_kirim==='dikirim';
       const s5w=idObj&&idObj.terima_status!=='lunas';
@@ -452,7 +457,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       const rowStatus=allDone?'done':hasWarn?'todo':'running';
       html+=`<tr data-status="${rowStatus}" data-kat="${item.kat||''}" data-vendor="${displayVendor.toLowerCase()}" data-nama="${item.nama.toLowerCase()}"${item.batal?' style="opacity:.5"':''}>
         ${selMode?`<td style="text-align:center">${item.batal||!item.id?'':`<input type="checkbox" class="item-sel-cb" data-hari="${hariId}" value="${item.id}" onchange="onSelCbChange(this)">`}</td>`:''}
-        <td style="font-weight:500;min-width:110px">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px" title="${(item.batal.alasan||'').replace(/"/g,'')} · ${item.batal.tgl||''}">Dibatalkan</span>`:item.nama}${item.retur?`<br><span style="font-size:9px;color:var(--dn)">Retur: ${fmtF(item.retur.val)}</span>`:''}</td>
+        <td style="font-weight:500;min-width:110px">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px" title="${(item.batal.alasan||'').replace(/"/g,'')} · ${item.batal.tgl||''}">Dibatalkan</span>`:item.nama}${item.alih?`<br><span class="tag tin" style="font-size:9px" title="${(item.alih.catatan||'').replace(/"/g,'')}">→ ditagih di ${item.alih.ke_no}</span>`:''}${item.retur?`<br><span style="font-size:9px;color:var(--dn)">Retur: ${fmtF(item.retur.val)}</span>`:''}</td>
         <td><select onchange="setItemKat('${id}',${idx},this.value)" style="font-size:10px;padding:2px 4px;width:74px;background:var(--bg);border:1px solid var(--bd);border-radius:3px;color:var(--tx)"><option value="">—</option>${getCats().map(c=>`<option value="${c}" ${item.kat===c?'selected':''}>${c}</option>`).join('')}</select></td>
         <td>${tipeTag(item.tipe_kirim)}</td>
         <td style="white-space:nowrap">${item.satuan}</td>
@@ -477,6 +482,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
                 <button onclick="openItemEdit('${id}',${idx});document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Edit</button>
                 <button onclick="openSplitItem('${id}',${idx});document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Split item</button>
                 <button onclick="openGantiItem('${id}',${idx});document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Ganti item</button>
+                ${item.batal?'':item.alih?`<button onclick="batalAlihItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Batalkan tagih di PO lain</button>`:`<button onclick="openAlihItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Tagih di PO lain…</button>`}
                 <div class="kbb-div"></div>
                 ${item.batal
                   ?`<button onclick="batalkanUndo('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Aktifkan lagi</button>`
@@ -495,7 +501,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       const ip=(item.qty||0)*(item.harga_po||0);
       const iv2=item.harga_vendor?(item.qty||0)*(item.harga_vendor||0):null;
       const im=iv2!==null?ip-iv2:null;
-      const ivObj2=itemInvV[idx];const isPT2=itemPassthrough.has(idx);
+      const ivObj2=itemInvV[idx];const isPT2=itemPassthrough.has(idx)||!!item.alih;
       const allDone2=isPT2?(!!ivObj2&&ivObj2.bayar_status==='lunas'&&item.status_kirim==='diterima'):(!!ivObj2&&ivObj2.bayar_status==='lunas'&&item.status_kirim==='diterima'&&!!itemInvD[idx]&&itemInvD[idx].terima_status==='lunas');
       const hasWarn2=!allDone2&&((!ivObj2)||(ivObj2&&ivObj2.bayar_status!=='lunas')||(item.deadline&&diffDays(item.deadline)<=0));
       const statusLabel=allDone2?'✓ Selesai':hasWarn2?'! Perlu aksi':'· Berjalan';
@@ -504,7 +510,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       html+=`<div data-status="${allDone2?'done':hasWarn2?'todo':'running'}" data-kat="${item.kat||''}" data-vendor="${(item.vendor||'').toLowerCase()}" data-nama="${item.nama.toLowerCase()}" style="padding:10px 0;border-bottom:1px solid var(--bd)${item.batal?';opacity:.5':''}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px">
           ${selMode&&!item.batal&&item.id?`<input type="checkbox" class="item-sel-cb" data-hari="${hariId}" value="${item.id}" onchange="onSelCbChange(this)" style="margin-top:2px;flex-shrink:0">`:''}
-          <div style="font-weight:500;font-size:13px;flex:1">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px">Dibatalkan</span>`:item.nama}</div>
+          <div style="font-weight:500;font-size:13px;flex:1">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px">Dibatalkan</span>`:item.nama}${item.alih?` <span class="tag tin" style="font-size:9px">→ ${item.alih.ke_no}</span>`:''}</div>
           ${item.batal?`<span style="flex-shrink:0;padding:2px 7px;font-size:10px;color:var(--t3)">Dibatalkan</span>`:`<button class="stat-btn" data-stat-trigger onclick="showStatPopup(event,'${id}',${idx})" style="flex-shrink:0;padding:2px 7px;font-size:10px;border-radius:9px;background:${statusBg};color:${statusColor};border:none;cursor:pointer">${statusLabel}</button>`}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px">
@@ -524,6 +530,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
               <button onclick="openItemEdit('${id}',${idx})">Edit</button>
               <button onclick="openSplitItem('${id}',${idx})">Split item</button>
               <button onclick="openGantiItem('${id}',${idx})">Ganti item</button>
+              ${item.batal?'':item.alih?`<button onclick="batalAlihItem('${id}','${item.id}')">Batalkan tagih di PO lain</button>`:`<button onclick="openAlihItem('${id}','${item.id}')">Tagih di PO lain…</button>`}
               <button onclick="showStatPopup(event,'${id}',${idx})">Lihat status</button>
               <div class="kbb-div"></div>
               ${item.batal
@@ -1222,6 +1229,65 @@ function batalkanUndo(poId,itemId){
   showDetail(poId);
 }
 
+// ===== TAGIH DI PO LAIN (item.alih) =====
+// Item yang sudah dibeli (punya invoice vendor) tapi ditagih ke dapur di PO
+// berikutnya, mis. beras dibawa ke minggu depan. Biaya item ikut pindah ke PO
+// tujuan lewat modalPO (js/utils.js) supaya margin kedua PO benar.
+// Snapshot disimpan di dua sisi: item.alih (PO asal) & po.alih_masuk (PO tujuan),
+// sehingga tetap benar walau salah satu PO sudah diarsipkan.
+let _alihPlan=null;
+function openAlihItem(poId,itemId){
+  const po=getPOs().find(p=>p.id===poId);if(!po)return;
+  const idx=po.items.findIndex(i=>i.id===itemId);const item=po.items[idx];
+  if(!item){showToast('Item belum punya kode permanen — muat ulang halaman',true);return;}
+  const {itemInvV,itemInvD}=buildLookup(poId);
+  if(!itemInvV[idx]){showToast('Item belum punya invoice vendor — tidak ada biaya yang bisa dialihkan',true);return;}
+  if(itemInvD[idx]){showToast('Item sudah ditagih ke dapur di '+itemInvD[idx].no,true);return;}
+  const ivLine=(itemInvV[idx].items||[]).find(x=>x.poItemId===item.id)||(itemInvV[idx].items||[]).find(x=>x.idx===idx);
+  const hv=item.harga_vendor||(ivLine?(ivLine.harga_vendor_po!=null?ivLine.harga_vendor_po:ivLine.harga_vendor):0)||0;
+  const biaya=Math.round((item.qty||0)*hv);
+  const tujuan=getPOs().filter(p=>p.id!==poId&&(p.dapur||'')===(po.dapur||'')&&(p.date||'')>=(po.date||''))
+    .sort((a,b)=>a.date.localeCompare(b.date));
+  if(!tujuan.length){showToast('Belum ada PO lain untuk dapur ini dengan tanggal yang sama atau lebih baru',true);return;}
+  _alihPlan={poId,itemId,biaya};
+  document.getElementById('alih-info').innerHTML=`<b>${item.nama}</b> — ${item.qty} ${item.satuan}${item.hari?' · '+item.hari:''}<div style="font-size:12px;font-weight:400;color:var(--t2);margin-top:3px">Invoice vendor ${itemInvV[idx].no} · biaya ${fmtF(biaya)} (${item.qty} × ${fmtF(hv)})</div>`;
+  document.getElementById('alih-ke').innerHTML=tujuan.map(p=>`<option value="${p.id}">${p.no} · ${p.date}</option>`).join('');
+  document.getElementById('alih-catatan').value='';
+  openModal('modal-alih-item');
+}
+function saveAlihItem(){
+  if(!_alihPlan)return;
+  const {poId,itemId,biaya}=_alihPlan;
+  const keId=document.getElementById('alih-ke').value;
+  const catatan=document.getElementById('alih-catatan').value.trim();
+  const pos=getPOs();const po=pos.find(p=>p.id===poId);const ke=pos.find(p=>p.id===keId);
+  if(!po||!ke){showToast('PO tidak ditemukan',true);return;}
+  const item=po.items.find(i=>i.id===itemId);if(!item||item.alih)return;
+  const tgl=today();const by=getUserProfile().nama;
+  item.alih={ke:ke.id,ke_no:ke.no,tgl,by,catatan,biaya,qty:item.qty,satuan:item.satuan};
+  if(!ke.alih_masuk)ke.alih_masuk=[];
+  ke.alih_masuk.push({dari:po.id,dari_no:po.no,itemId,nama:item.nama,qty:item.qty,satuan:item.satuan,hari:item.hari||'',biaya,tgl,by,catatan});
+  setPOs(pos);invalidatePO(poId);invalidatePO(keId);
+  addLog('alih_item','Tagih di PO lain','po',poId,po.no,`${item.nama} ${item.qty} ${item.satuan} → ${ke.no} · biaya ${fmtF(biaya)}${catatan?' · '+catatan:''}`);
+  _alihPlan=null;closeModal('modal-alih-item');
+  showToast(`${item.nama} ditagih di ${ke.no}`);
+  showDetail(poId);
+}
+function batalAlihItem(poId,itemId){
+  const pos=getPOs();const po=pos.find(p=>p.id===poId);if(!po)return;
+  const item=po.items.find(i=>i.id===itemId);if(!item||!item.alih)return;
+  const ke=pos.find(p=>p.id===item.alih.ke);
+  if(!ke){showToast(`${item.alih.ke_no} sudah diarsipkan — pengalihan tidak bisa dibatalkan`,true);return;}
+  if(!confirm(`Batalkan "ditagih di ${item.alih.ke_no}" untuk ${item.nama}? Biaya ${fmtF(item.alih.biaya)} kembali dihitung di PO ini dan item perlu ditagih ke dapur di sini.`))return;
+  ke.alih_masuk=(ke.alih_masuk||[]).filter(a=>!(a.dari===poId&&a.itemId===itemId));
+  if(!ke.alih_masuk.length)delete ke.alih_masuk;
+  const keNo=item.alih.ke_no;delete item.alih;
+  setPOs(pos);invalidatePO(poId);invalidatePO(ke.id);
+  addLog('alih_item','Batalkan tagih di PO lain','po',poId,po.no,`${item.nama} (tadinya → ${keNo})`);
+  showToast('Pengalihan dibatalkan');
+  showDetail(poId);
+}
+
 function hapusItem(poId,idx){
   const pos=getPOs();const po=pos.find(p=>p.id===poId);if(!po)return;
   const item=po.items[idx];if(!item)return;
@@ -1372,7 +1438,8 @@ function showStatPopup(event,poId,idx){
   const po=getPOs().find(p=>p.id===poId);if(!po)return;const item=po.items[idx];if(!item)return;
   const {invV,invD,itemInvV,itemInvD,itemPassthrough}=buildLookup(poId);
   const ivObj=itemInvV[idx];const idObj=itemInvD[idx];
-  const isPT=itemPassthrough.has(idx);// vendor paid directly by dapur, no invD needed
+  const isAlih=!!item.alih&&!item.batal; // ditagih ke dapur di PO lain
+  const isPT=itemPassthrough.has(idx)||isAlih;// vendor paid directly by dapur, no invD needed
   const s1=!!ivObj;
   const s2=ivObj&&ivObj.bayar_status==='lunas';const s2w=ivObj&&!s2;
   const s3=item.status_kirim==='diterima';const s3w=item.status_kirim==='dikirim';
@@ -1420,12 +1487,16 @@ function showStatPopup(event,poId,idx){
     :s3w?`Sedang dalam pengiriman${item.tgl_kirim?' sejak '+item.tgl_kirim:''}`
     :`Belum dikirim${item.deadline?' · Deadline: '+item.deadline:''}`;
 
-  const d4=isPT
+  const d4=isAlih
+    ?`Ditagih ke dapur di ${item.alih.ke_no} — tidak perlu invoice dapur di PO ini`
+    :isPT
     ?'Pass-through — dapur bayar langsung ke vendor, tidak perlu invoice dapur'
     :s4?`${idObj.no} · ${idObj.dapur}`
     :'Belum ada invoice ke dapur untuk item ini';
 
-  const d5=isPT
+  const d5=isAlih
+    ?`Ikut penagihan ${item.alih.ke_no}`
+    :isPT
     ?'Pass-through — selesai otomatis'
     :!s4?'Tunggu invoice dapur dibuat dulu'
     :s5?'Lunas'

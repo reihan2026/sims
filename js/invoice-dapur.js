@@ -86,7 +86,7 @@ function loadInvDItems(){
   // Build source items from po.items by index — preserves ALL items including those with duplicate nama+hari+deadline
   const{itemInvV:_dItemInvV}=buildLookup(poId);
   const sourceItems=po.items.map((item,pidx)=>{
-    if(item.batal)return null;
+    if(item.batal||item.alih)return null; // alih: ditagih di PO lain
     const linkedInvV=_dItemInvV[pidx];
     let invVItem=null;
     if(linkedInvV){

@@ -772,6 +772,21 @@
   </div>
 </div></div>
 
+<!-- Tagih di PO lain (item.alih) -->
+<div class="modal-bg" id="modal-alih-item"><div class="modal">
+  <div class="mh"><span class="mht">Tagih di PO Lain</span><button class="btn bgh bsm" onclick="closeModal('modal-alih-item')">✕</button></div>
+  <div class="mb">
+    <div id="alih-info" style="padding:8px 10px;background:var(--s2);border-radius:var(--r);font-size:13px;font-weight:600;margin-bottom:10px"></div>
+    <div style="font-size:12px;color:var(--t3);margin-bottom:10px">Dipakai kalau barang sudah dibeli di PO ini tapi ditagih ke dapur di PO berikutnya (mis. beras dibawa ke minggu depan). Item tidak perlu invoice dapur di PO ini, dan biayanya pindah ke modal PO tujuan supaya margin kedua PO benar.</div>
+    <div class="fg"><label class="lbl">Ditagih di PO</label><select id="alih-ke"></select></div>
+    <div class="fg"><label class="lbl">Catatan (opsional)</label><input type="text" id="alih-catatan" placeholder="mis. kebutuhan 480 kg, beli baru 320 kg"></div>
+  </div>
+  <div class="mf">
+    <button class="btn" onclick="closeModal('modal-alih-item')">Batal</button>
+    <button class="btn bp" onclick="saveAlihItem()">Simpan</button>
+  </div>
+</div></div>
+
 <!-- Ganti Item PO -->
 <div class="modal-bg" id="modal-ganti-item"><div class="modal">
   <div class="mh"><span class="mht">Ganti Item</span><button class="btn bgh bsm" onclick="closeModal('modal-ganti-item')">✕</button></div>
@@ -1306,20 +1321,20 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="js/firebase.js?v=7476d3db"></script>
 <script src="js/data.js?v=0b746ac0"></script>
-<script src="js/utils.js?v=b72d497a"></script>
+<script src="js/utils.js?v=2909ad38"></script>
 <script src="js/master.js?v=084aed35"></script>
 <script src="js/po-form.js?v=c778fbe4"></script>
-<script src="js/po.js?v=19245e53"></script>
+<script src="js/po.js?v=4410dbbb"></script>
 <script src="js/invoice-vendor.js?v=e79dad3c"></script>
-<script src="js/invoice-dapur.js?v=c739ffaa"></script>
+<script src="js/invoice-dapur.js?v=91f9a280"></script>
 <script src="js/cashflow.js?v=b1c31989"></script>
-<script src="js/dashboard.js?v=9edd56d4"></script>
+<script src="js/dashboard.js?v=a00257e4"></script>
 <script src="js/misc.js?v=c1594b42"></script>
-<script src="js/laporan.js?v=410b7957"></script>
+<script src="js/laporan.js?v=60cc697f"></script>
 <script src="js/vendor.js?v=49c72add"></script>
 <script src="js/scan.js?v=f36b6810"></script>
 <script src="js/arsip.js?v=620645fd"></script>
-<script src="js/arsip-data.js?v=52bf4d07"></script>
+<script src="js/arsip-data.js?v=0a8d30eb"></script>
 <script src="js/baca-invoice.js?v=b4311518"></script>
 <script src="js/kopra.js?v=5beae7c7"></script>
 <script src="js/bgn.js?v=6f854d9d"></script>

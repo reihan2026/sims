@@ -420,7 +420,11 @@ function renderLaporanHTML(d){
   // pembulatan konversi satuan — tanpa penjelasan ini kedua angka tampak
   // bertentangan padahal keduanya benar.
   if(marginBersih!==null){
-    const selisihRekon=marginBersih-totalItemMargin-totalCashback+totalOngkir-mp.retur+mp.alihMasuk;
+    // Stok dari PO lain yang sudah dipakai baris item (item.stok) sudah masuk
+    // margin per item lewat harga_vendor-nya — hanya sisanya yang direkonsiliasi.
+    const stokDipakai=po.items.reduce((s2,i)=>s2+(i.stok&&!i.batal?(i.qty||0)*(i.stok.harga||0):0),0);
+    const stokLepas=mp.alihMasuk-stokDipakai;
+    const selisihRekon=marginBersih-totalItemMargin-totalCashback+totalOngkir-mp.retur+stokLepas;
     const barisRekon=(l,v,tanda)=>`<tr><td style="padding:3px 8px;color:#666">${l}</td><td style="padding:3px 8px;text-align:right;font-family:monospace;color:#666">${tanda}${fmtF(Math.abs(v))}</td></tr>`;
     itemMarginHtml+=`<table style="width:100%;border-collapse:collapse;font-size:11px;margin-top:10px;background:#fafafa">
       <tbody>
@@ -429,7 +433,7 @@ function renderLaporanHTML(d){
         ${totalCashback?barisRekon('Cashback (tingkat invoice, tidak per item)',totalCashback,'+ '):''}
         ${totalOngkir?barisRekon('Ongkos kirim (tingkat invoice)',totalOngkir,'− '):''}
         ${mp.retur?barisRekon('Retur vendor (mengurangi modal)',mp.retur,'+ '):''}
-        ${mp.alihMasuk?barisRekon('Stok dari PO lain (ditagih di PO ini)',mp.alihMasuk,'− '):''}
+        ${Math.abs(stokLepas)>=1?barisRekon('Stok dari PO lain (belum dipasang ke baris item)',stokLepas,'− '):''}
         ${Math.abs(selisihRekon)>=1?barisRekon('Selisih pembulatan / konversi satuan',selisihRekon,selisihRekon>=0?'+ ':'− '):''}
         <tr style="border-top:1px solid #ccc;font-weight:700"><td style="padding:4px 8px">Margin bersih PO</td><td style="padding:4px 8px;text-align:right;font-family:monospace;color:${marginBersih>=0?'#16a34a':'#dc2626'}">${fmtF(marginBersih)}</td></tr>
       </tbody></table>`;

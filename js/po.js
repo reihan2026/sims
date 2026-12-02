@@ -359,7 +359,7 @@ function detMetrics(po,t,invVs,invDs){
 function detNextSteps(id,po,invV,invD){
   const vendors=[...new Set(aktifItems(po).map(i=>i.vendor).filter(Boolean))];
   const {itemInvV}=buildLookup(id);
-  const noVendorItems=po.items.filter((i,idx)=>!i.batal&&(!i.vendor||!i.harga_vendor)&&!itemInvV[idx]);
+  const noVendorItems=po.items.filter((i,idx)=>!i.batal&&!i.stok&&(!i.vendor||!i.harga_vendor)&&!itemInvV[idx]);
   const anyInvVUnpaid=invV.filter(iv=>iv.bayar_status!=='lunas'&&!isPassthrough(iv.id));
   const notKirim=aktifItems(po).filter(i=>i.status_kirim!=='diterima');
   const hasInvD=invD.length>0;
@@ -389,6 +389,7 @@ function detNextSteps(id,po,invV,invD){
 }
 
 function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
+  const _adaStok=(po.alih_masuk||[]).some(a=>stokSisa(a)>0); // menu "Pakai stok dari PO lain"
   const spekVisible=window._spekVisible===true;
   const selMode=window._selMode===true;
   const byHari={};po.items.forEach((item,idx)=>{const k=item.hari||'—';if(!byHari[k])byHari[k]=[];byHari[k].push({...item,_idx:idx});});
@@ -415,7 +416,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
     const dls=items.filter(i=>i.deadline).map(i=>i.deadline).sort();
     const dl=dls[0]||'';const diff=dl?diffDays(dl):null;
     const dlCls=diff===null?'':diff<0?'r':diff===0?'r':diff<=1?'a':'g';
-    const _isItemDone=i=>{const idx=i._idx;const ivObj=itemInvV[idx];const idObj=itemInvD[idx];const isPT=itemPassthrough.has(idx)||!!i.alih;const s3=i.status_kirim==='diterima';return isPT?(!!ivObj&&ivObj.bayar_status==='lunas'&&s3):(!!ivObj&&ivObj.bayar_status==='lunas'&&s3&&!!idObj&&idObj.terima_status==='lunas');};
+    const _isItemDone=i=>{const idx=i._idx;const ivObj=ivAtauStok(itemInvV[idx],i);const idObj=itemInvD[idx];const isPT=itemPassthrough.has(idx)||!!i.alih;const s3=i.status_kirim==='diterima';return isPT?(!!ivObj&&ivObj.bayar_status==='lunas'&&s3):(!!ivObj&&ivObj.bayar_status==='lunas'&&s3&&!!idObj&&idObj.terima_status==='lunas');};
     const _aktifHari=items.filter(i=>!i.batal);
     const hariDone=_aktifHari.length>0&&_aktifHari.every(_isItemDone);
     const hariBelum=hariDone?0:_aktifHari.filter(i=>!_isItemDone(i)).length;
@@ -441,9 +442,9 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       const idx=item._idx;
       const ip=(item.qty||0)*(item.harga_po||0);
       const nk=item.nota_key?getFile(item.nota_key):null;
-      const ivObj=itemInvV[idx];const idObj=itemInvD[idx];
+      const ivObj=ivAtauStok(itemInvV[idx],item);const idObj=itemInvD[idx];
       const ivItemMatch=ivObj?.items?.find(i=>i.nama===item.nama);
-      const displayVendor=item.vendor||ivObj?.vendor||'';
+      const displayVendor=item.vendor||(item.stok?'Stok '+item.stok.dari_no:'')||ivObj?.vendor||'';
       const displayHargaV=item.harga_vendor||(ivItemMatch?(ivItemMatch.harga_vendor_po!=null?ivItemMatch.harga_vendor_po:ivItemMatch.harga_vendor):0);
       const iv2=displayHargaV?(item.qty||0)*displayHargaV:null;
       const im=iv2!==null?ip-iv2:null;
@@ -457,7 +458,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       const rowStatus=allDone?'done':hasWarn?'todo':'running';
       html+=`<tr data-status="${rowStatus}" data-kat="${item.kat||''}" data-vendor="${displayVendor.toLowerCase()}" data-nama="${item.nama.toLowerCase()}"${item.batal?' style="opacity:.5"':''}>
         ${selMode?`<td style="text-align:center">${item.batal||!item.id?'':`<input type="checkbox" class="item-sel-cb" data-hari="${hariId}" value="${item.id}" onchange="onSelCbChange(this)">`}</td>`:''}
-        <td style="font-weight:500;min-width:110px">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px" title="${(item.batal.alasan||'').replace(/"/g,'')} · ${item.batal.tgl||''}">Dibatalkan</span>`:item.nama}${item.alih?`<br><span class="tag tin" style="font-size:9px" title="${(item.alih.catatan||'').replace(/"/g,'')}">→ ditagih di ${item.alih.ke_no}</span>`:''}${item.retur?`<br><span style="font-size:9px;color:var(--dn)">Retur: ${fmtF(item.retur.val)}</span>`:''}</td>
+        <td style="font-weight:500;min-width:110px">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px" title="${(item.batal.alasan||'').replace(/"/g,'')} · ${item.batal.tgl||''}">Dibatalkan</span>`:item.nama}${item.alih?`<br><span class="tag tin" style="font-size:9px" title="${(item.alih.catatan||'').replace(/"/g,'')}">→ ditagih di ${item.alih.ke_no}</span>`:''}${item.stok?`<br><span class="tag tin" style="font-size:9px">← stok ${item.stok.dari_no}</span>`:''}${item.retur?`<br><span style="font-size:9px;color:var(--dn)">Retur: ${fmtF(item.retur.val)}</span>`:''}</td>
         <td><select onchange="setItemKat('${id}',${idx},this.value)" style="font-size:10px;padding:2px 4px;width:74px;background:var(--bg);border:1px solid var(--bd);border-radius:3px;color:var(--tx)"><option value="">—</option>${getCats().map(c=>`<option value="${c}" ${item.kat===c?'selected':''}>${c}</option>`).join('')}</select></td>
         <td>${tipeTag(item.tipe_kirim)}</td>
         <td style="white-space:nowrap">${item.satuan}</td>
@@ -482,7 +483,8 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
                 <button onclick="openItemEdit('${id}',${idx});document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Edit</button>
                 <button onclick="openSplitItem('${id}',${idx});document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Split item</button>
                 <button onclick="openGantiItem('${id}',${idx});document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Ganti item</button>
-                ${item.batal?'':item.alih?`<button onclick="batalAlihItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Batalkan tagih di PO lain</button>`:`<button onclick="openAlihItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Tagih di PO lain…</button>`}
+                ${item.batal||item.stok?'':item.alih?`<button onclick="batalAlihItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Batalkan tagih di PO lain</button>`:`<button onclick="openAlihItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Tagih di PO lain…</button>`}
+                ${item.stok?`<button onclick="lepasStokItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Lepas stok dari PO lain</button>`:(!item.batal&&!item.alih&&!itemInvV[idx]&&_adaStok)?`<button onclick="openStokItem('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Pakai stok dari PO lain…</button>`:''}
                 <div class="kbb-div"></div>
                 ${item.batal
                   ?`<button onclick="batalkanUndo('${id}','${item.id}');document.getElementById('kbb-item-${id}-${idx}').classList.remove('open')">Aktifkan lagi</button>`
@@ -501,7 +503,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       const ip=(item.qty||0)*(item.harga_po||0);
       const iv2=item.harga_vendor?(item.qty||0)*(item.harga_vendor||0):null;
       const im=iv2!==null?ip-iv2:null;
-      const ivObj2=itemInvV[idx];const isPT2=itemPassthrough.has(idx)||!!item.alih;
+      const ivObj2=ivAtauStok(itemInvV[idx],item);const isPT2=itemPassthrough.has(idx)||!!item.alih;
       const allDone2=isPT2?(!!ivObj2&&ivObj2.bayar_status==='lunas'&&item.status_kirim==='diterima'):(!!ivObj2&&ivObj2.bayar_status==='lunas'&&item.status_kirim==='diterima'&&!!itemInvD[idx]&&itemInvD[idx].terima_status==='lunas');
       const hasWarn2=!allDone2&&((!ivObj2)||(ivObj2&&ivObj2.bayar_status!=='lunas')||(item.deadline&&diffDays(item.deadline)<=0));
       const statusLabel=allDone2?'✓ Selesai':hasWarn2?'! Perlu aksi':'· Berjalan';
@@ -510,7 +512,7 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
       html+=`<div data-status="${allDone2?'done':hasWarn2?'todo':'running'}" data-kat="${item.kat||''}" data-vendor="${(item.vendor||'').toLowerCase()}" data-nama="${item.nama.toLowerCase()}" style="padding:10px 0;border-bottom:1px solid var(--bd)${item.batal?';opacity:.5':''}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px">
           ${selMode&&!item.batal&&item.id?`<input type="checkbox" class="item-sel-cb" data-hari="${hariId}" value="${item.id}" onchange="onSelCbChange(this)" style="margin-top:2px;flex-shrink:0">`:''}
-          <div style="font-weight:500;font-size:13px;flex:1">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px">Dibatalkan</span>`:item.nama}${item.alih?` <span class="tag tin" style="font-size:9px">→ ${item.alih.ke_no}</span>`:''}</div>
+          <div style="font-weight:500;font-size:13px;flex:1">${item.batal?`<s>${item.nama}</s> <span class="tag tno" style="font-size:9px">Dibatalkan</span>`:item.nama}${item.alih?` <span class="tag tin" style="font-size:9px">→ ${item.alih.ke_no}</span>`:''}${item.stok?` <span class="tag tin" style="font-size:9px">← stok ${item.stok.dari_no}</span>`:''}</div>
           ${item.batal?`<span style="flex-shrink:0;padding:2px 7px;font-size:10px;color:var(--t3)">Dibatalkan</span>`:`<button class="stat-btn" data-stat-trigger onclick="showStatPopup(event,'${id}',${idx})" style="flex-shrink:0;padding:2px 7px;font-size:10px;border-radius:9px;background:${statusBg};color:${statusColor};border:none;cursor:pointer">${statusLabel}</button>`}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:4px">
@@ -530,7 +532,8 @@ function detItems(id,po,itemInvV,itemInvD,itemPassthrough){
               <button onclick="openItemEdit('${id}',${idx})">Edit</button>
               <button onclick="openSplitItem('${id}',${idx})">Split item</button>
               <button onclick="openGantiItem('${id}',${idx})">Ganti item</button>
-              ${item.batal?'':item.alih?`<button onclick="batalAlihItem('${id}','${item.id}')">Batalkan tagih di PO lain</button>`:`<button onclick="openAlihItem('${id}','${item.id}')">Tagih di PO lain…</button>`}
+              ${item.batal||item.stok?'':item.alih?`<button onclick="batalAlihItem('${id}','${item.id}')">Batalkan tagih di PO lain</button>`:`<button onclick="openAlihItem('${id}','${item.id}')">Tagih di PO lain…</button>`}
+              ${item.stok?`<button onclick="lepasStokItem('${id}','${item.id}')">Lepas stok dari PO lain</button>`:(!item.batal&&!item.alih&&!itemInvV[idx]&&_adaStok)?`<button onclick="openStokItem('${id}','${item.id}')">Pakai stok dari PO lain…</button>`:''}
               <button onclick="showStatPopup(event,'${id}',${idx})">Lihat status</button>
               <div class="kbb-div"></div>
               ${item.batal
@@ -1278,6 +1281,8 @@ function batalAlihItem(poId,itemId){
   const item=po.items.find(i=>i.id===itemId);if(!item||!item.alih)return;
   const ke=pos.find(p=>p.id===item.alih.ke);
   if(!ke){showToast(`${item.alih.ke_no} sudah diarsipkan — pengalihan tidak bisa dibatalkan`,true);return;}
+  const ent=(ke.alih_masuk||[]).find(a=>a.dari===poId&&a.itemId===itemId);
+  if(ent&&(ent.dipakai||[]).length){showToast(`Stok ini sudah dipakai di baris item ${ke.no} — lepas dulu di sana`,true);return;}
   if(!confirm(`Batalkan "ditagih di ${item.alih.ke_no}" untuk ${item.nama}? Biaya ${fmtF(item.alih.biaya)} kembali dihitung di PO ini dan item perlu ditagih ke dapur di sini.`))return;
   ke.alih_masuk=(ke.alih_masuk||[]).filter(a=>!(a.dari===poId&&a.itemId===itemId));
   if(!ke.alih_masuk.length)delete ke.alih_masuk;
@@ -1285,6 +1290,94 @@ function batalAlihItem(poId,itemId){
   setPOs(pos);invalidatePO(poId);invalidatePO(ke.id);
   addLog('alih_item','Batalkan tagih di PO lain','po',poId,po.no,`${item.nama} (tadinya → ${keNo})`);
   showToast('Pengalihan dibatalkan');
+  showDetail(poId);
+}
+
+// ===== PAKAI STOK DARI PO LAIN (item.stok) =====
+let _stokPlan=null;
+function openStokItem(poId,itemId){
+  const po=getPOs().find(p=>p.id===poId);if(!po)return;
+  const idx=po.items.findIndex(i=>i.id===itemId);const item=po.items[idx];if(!item)return;
+  const {itemInvV,itemInvD}=buildLookup(poId);
+  if(itemInvV[idx]){showToast('Item sudah punya invoice vendor '+itemInvV[idx].no,true);return;}
+  const nm=(item.nama||'').toLowerCase().trim(),sat=(item.satuan||'').toLowerCase().trim();
+  const stok=(po.alih_masuk||[]).map((a,k)=>({a,k,sisa:stokSisa(a)})).filter(x=>x.sisa>0);
+  if(!stok.length){showToast('Tidak ada stok dari PO lain yang tersisa',true);return;}
+  // Urutkan: yang namanya & satuannya sama di atas
+  stok.sort((x,y)=>((y.a.nama||'').toLowerCase().trim()===nm&&(y.a.satuan||'').toLowerCase().trim()===sat)-((x.a.nama||'').toLowerCase().trim()===nm&&(x.a.satuan||'').toLowerCase().trim()===sat));
+  _stokPlan={poId,itemId,hasInvD:!!itemInvD[idx],invDNo:itemInvD[idx]?.no||''};
+  document.getElementById('stok-info').innerHTML=`<b>${item.nama}</b> — ${item.qty} ${item.satuan}${item.hari?' · '+item.hari:''}`;
+  document.getElementById('stok-dari').innerHTML=stok.map(x=>`<option value="${x.k}">${x.a.dari_no} · ${x.a.nama} · sisa ${x.sisa} ${x.a.satuan} · ${fmtF(Math.round(x.a.biaya/(x.a.qty||1)))}/${x.a.satuan}</option>`).join('');
+  onStokPilih();
+  openModal('modal-stok-item');
+}
+function onStokPilih(){
+  if(!_stokPlan)return;
+  const po=getPOs().find(p=>p.id===_stokPlan.poId);const item=po.items.find(i=>i.id===_stokPlan.itemId);
+  const a=(po.alih_masuk||[])[parseInt(document.getElementById('stok-dari').value)];if(!a)return;
+  document.getElementById('stok-qty').value=Math.min(item.qty||0,stokSisa(a));
+  onStokQty();
+}
+function onStokQty(){
+  if(!_stokPlan)return;
+  const po=getPOs().find(p=>p.id===_stokPlan.poId);const item=po.items.find(i=>i.id===_stokPlan.itemId);
+  const a=(po.alih_masuk||[])[parseInt(document.getElementById('stok-dari').value)];if(!a)return;
+  const q=parseFloat(document.getElementById('stok-qty').value)||0;
+  const warn=[];
+  if(a.satuan!==item.satuan)warn.push(`Satuan stok (${a.satuan}) beda dengan item (${item.satuan}).`);
+  if(q>stokSisa(a))warn.push(`Melebihi sisa stok (${stokSisa(a)} ${a.satuan}).`);
+  if(q>item.qty)warn.push(`Melebihi qty item (${item.qty}).`);
+  if(q>0&&q<item.qty)warn.push(_stokPlan.hasInvD?`Item sudah ditagih ke dapur (${_stokPlan.invDNo}) — pakai stok sebagian tidak bisa, split item dulu.`:`Baris akan dipecah: ${q} ${item.satuan} dari stok, ${item.qty-q} ${item.satuan} tetap dibeli ke vendor.`);
+  const el=document.getElementById('stok-warn');
+  el.innerHTML=warn.join('<br>');el.style.display=warn.length?'block':'none';
+}
+function saveStokItem(){
+  if(!_stokPlan)return;
+  const pos=getPOs();const po=pos.find(p=>p.id===_stokPlan.poId);if(!po)return;
+  const item=po.items.find(i=>i.id===_stokPlan.itemId);if(!item||item.stok)return;
+  const k=parseInt(document.getElementById('stok-dari').value);const a=(po.alih_masuk||[])[k];if(!a)return;
+  const q=parseFloat(document.getElementById('stok-qty').value)||0;
+  if(!(q>0)){showToast('Isi qty!',true);return;}
+  if(q>stokSisa(a)+1e-9){showToast('Melebihi sisa stok',true);return;}
+  if(q>item.qty+1e-9){showToast('Melebihi qty item',true);return;}
+  if(a.satuan!==item.satuan&&!confirm(`Satuan stok (${a.satuan}) beda dengan item (${item.satuan}). Tetap lanjut?`))return;
+  if(q<item.qty&&_stokPlan.hasInvD){showToast('Item sudah ditagih ke dapur — split item dulu',true);return;}
+  const tgl=today();const by=getUserProfile().nama;
+  const harga=Math.round((a.biaya||0)/(a.qty||1));
+  let target=item;
+  if(q<item.qty){
+    // Pecah seperti Split Item: baris baru selalu di AKHIR array, idx lain tidak bergeser
+    const sisaQty=Math.round((item.qty-q)*1000)/1000;
+    target={...item,id:_newItemId(),qty:q};
+    ['nota_key','retur','auto_terima','tgl_diterima','tgl_kirim'].forEach(f=>delete target[f]);
+    target.status_kirim='belum';
+    item.qty=sisaQty;
+    po.items.push(target);
+  }
+  target.stok={dari:a.dari,dari_no:a.dari_no,alihItemId:a.itemId,qty:q,harga,hv_lama:target.harga_vendor??null,tgl,by};
+  target.harga_vendor=harga;
+  if(!a.dipakai)a.dipakai=[];
+  a.dipakai.push({itemId:target.id,qty:q,tgl});
+  if(!po.revisions)po.revisions=[];
+  po.revisions.push({tgl,changes:[{nama:target.nama,qty_lama:target===item?item.qty:item.qty+q,qty_baru:q,harga_lama:target.harga_po,harga_baru:target.harga_po,alasan:`Pakai stok dari ${a.dari_no}`+(target!==item?` (dipecah, sisa ${item.qty} ${item.satuan} tetap ke vendor)`:'')}]});
+  setPOs(pos);invalidatePO(po.id);
+  addLog('stok_item','Pakai stok dari PO lain','po',po.id,po.no,`${target.nama} ${q} ${target.satuan} ← ${a.dari_no}`);
+  _stokPlan=null;closeModal('modal-stok-item');
+  showToast(`${q} ${target.satuan} ${target.nama} dari stok ${a.dari_no}`);
+  showDetail(po.id);
+}
+function lepasStokItem(poId,itemId){
+  const pos=getPOs();const po=pos.find(p=>p.id===poId);if(!po)return;
+  const item=po.items.find(i=>i.id===itemId);if(!item||!item.stok)return;
+  if(!confirm(`Lepas stok ${item.stok.dari_no} dari ${item.nama} ${item.qty} ${item.satuan}? Baris ini kembali perlu invoice vendor. (Kalau tadinya dipecah, barisnya tetap terpisah.)`))return;
+  const s=item.stok;
+  const a=(po.alih_masuk||[]).find(x=>x.dari===s.dari&&x.itemId===s.alihItemId);
+  if(a)a.dipakai=(a.dipakai||[]).filter(d=>d.itemId!==itemId);
+  if(s.hv_lama!=null)item.harga_vendor=s.hv_lama;else delete item.harga_vendor;
+  delete item.stok;
+  setPOs(pos);invalidatePO(poId);
+  addLog('stok_item','Lepas stok dari PO lain','po',poId,po.no,`${item.nama} ${item.qty} ${item.satuan} (tadinya ← ${s.dari_no})`);
+  showToast('Stok dilepas');
   showDetail(poId);
 }
 
@@ -1352,7 +1445,7 @@ function syncTerimaOtomatis(){
     const {itemInvV}=buildLookup(po.id);
     po.items.forEach((item,idx)=>{
       if(item.batal||item.status_kirim==='diterima')return;
-      const iv=itemInvV[idx];if(!iv)return;
+      const iv=itemInvV[idx]||(item.stok?{tgl:item.stok.tgl}:null);if(!iv)return; // stok dari PO lain = sudah 'dibeli'
       // Deadline PO umumnya teks ("Selasa, 27 Oktober 2026") — WAJIB lewat
       // parseDeadline, perbandingan string mentah dengan YYYY-MM-DD selalu salah.
       const tgl=parseDeadline(item.deadline)||parseDeadline(iv.tgl);if(!tgl||tgl>=tdy)return;
@@ -1437,7 +1530,7 @@ function showStatPopup(event,poId,idx){
   event.stopPropagation();
   const po=getPOs().find(p=>p.id===poId);if(!po)return;const item=po.items[idx];if(!item)return;
   const {invV,invD,itemInvV,itemInvD,itemPassthrough}=buildLookup(poId);
-  const ivObj=itemInvV[idx];const idObj=itemInvD[idx];
+  const ivObj=ivAtauStok(itemInvV[idx],item);const idObj=itemInvD[idx];
   const isAlih=!!item.alih&&!item.batal; // ditagih ke dapur di PO lain
   const isPT=itemPassthrough.has(idx)||isAlih;// vendor paid directly by dapur, no invD needed
   const s1=!!ivObj;
@@ -1503,7 +1596,7 @@ function showStatPopup(event,poId,idx){
     :`Sisa piutang: ${fmtF(idObj.total-(idObj.payments||[]).reduce((a,p)=>a+p.jumlah,0))} dari ${idObj.dapur}${idObj.jatuh?' · Jt: '+idObj.jatuh:''}`;
 
   document.getElementById('stat-popup-title').innerHTML=`<span style="font-weight:700">${item.nama}</span> <span style="font-size:10px;font-weight:400;color:var(--t3)">${item.qty} ${item.satuan}</span>`;
-  const navInvV=s1?`<button class="btn bxs bi" onclick="closeStatPopup();showInvVDetail('${ivObj.id}')">Lihat invoice →</button>`:'';
+  const navInvV=s1&&ivObj.id?`<button class="btn bxs bi" onclick="closeStatPopup();showInvVDetail('${ivObj.id}')">Lihat invoice →</button>`:'';
   const navInvD=!isPT&&s4?`<button class="btn bxs bi" onclick="closeStatPopup();showInvDDetail('${idObj.id}')">Lihat invoice →</button>`:'';
   document.getElementById('stat-popup-body').innerHTML=
     sRow(s1,false,'1. Invoice vendor',d1,

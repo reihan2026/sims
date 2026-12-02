@@ -787,6 +787,22 @@
   </div>
 </div></div>
 
+<!-- Pakai stok dari PO lain (item.stok) -->
+<div class="modal-bg" id="modal-stok-item"><div class="modal">
+  <div class="mh"><span class="mht">Pakai Stok dari PO Lain</span><button class="btn bgh bsm" onclick="closeModal('modal-stok-item')">✕</button></div>
+  <div class="mb">
+    <div id="stok-info" style="padding:8px 10px;background:var(--s2);border-radius:var(--r);font-size:13px;margin-bottom:10px"></div>
+    <div style="font-size:12px;color:var(--t3);margin-bottom:10px">Baris ini dipenuhi dari stok bawaan PO sebelumnya, bukan dibeli ke vendor. Tidak perlu invoice vendor; biayanya sudah dihitung di modal PO ini. Tetap ditagih ke dapur seperti biasa.</div>
+    <div class="fg"><label class="lbl">Stok</label><select id="stok-dari" onchange="onStokPilih()"></select></div>
+    <div class="fg"><label class="lbl">Qty dari stok</label><input type="number" id="stok-qty" min="0" step="any" oninput="onStokQty()"></div>
+    <div id="stok-warn" style="display:none;padding:7px 10px;background:var(--wbg);border:1px solid var(--wb);border-radius:var(--r);font-size:12px;color:var(--wt);margin-bottom:6px"></div>
+  </div>
+  <div class="mf">
+    <button class="btn" onclick="closeModal('modal-stok-item')">Batal</button>
+    <button class="btn bp" onclick="saveStokItem()">Simpan</button>
+  </div>
+</div></div>
+
 <!-- Ganti Item PO -->
 <div class="modal-bg" id="modal-ganti-item"><div class="modal">
   <div class="mh"><span class="mht">Ganti Item</span><button class="btn bgh bsm" onclick="closeModal('modal-ganti-item')">✕</button></div>
@@ -1321,16 +1337,16 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="js/firebase.js?v=7476d3db"></script>
 <script src="js/data.js?v=0b746ac0"></script>
-<script src="js/utils.js?v=2909ad38"></script>
+<script src="js/utils.js?v=73b855b3"></script>
 <script src="js/master.js?v=084aed35"></script>
 <script src="js/po-form.js?v=c778fbe4"></script>
-<script src="js/po.js?v=4410dbbb"></script>
-<script src="js/invoice-vendor.js?v=e79dad3c"></script>
+<script src="js/po.js?v=0f7719a8"></script>
+<script src="js/invoice-vendor.js?v=bc311eef"></script>
 <script src="js/invoice-dapur.js?v=91f9a280"></script>
 <script src="js/cashflow.js?v=b1c31989"></script>
 <script src="js/dashboard.js?v=a00257e4"></script>
 <script src="js/misc.js?v=c1594b42"></script>
-<script src="js/laporan.js?v=60cc697f"></script>
+<script src="js/laporan.js?v=67df0314"></script>
 <script src="js/vendor.js?v=49c72add"></script>
 <script src="js/scan.js?v=f36b6810"></script>
 <script src="js/arsip.js?v=620645fd"></script>

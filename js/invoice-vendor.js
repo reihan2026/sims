@@ -139,7 +139,7 @@ function loadInvVItems(){
   // pencocokan sendiri, lalu menyimpang dari buildLookup dan meloloskan item yang
   // sebenarnya sudah diinvoice (risiko invoice ganda) begitu idx PO bergeser.
   const {itemInvV:coveredBy}=buildLookup(poId);
-  const available=po.items.map((item,idx)=>({...item,_idx:idx})).filter(item=>!item.batal&&!coveredBy[item._idx]);
+  const available=po.items.map((item,idx)=>({...item,_idx:idx})).filter(item=>!item.batal&&!item.stok&&!coveredBy[item._idx]); // stok: dipenuhi dari PO lain, bukan dibeli
   // Item yang sudah diinvoice tapi qty PO-nya kemudian dinaikkan (mis. 2kg →
   // 4kg) → tawarkan SISA-nya. Saat disimpan, baris PO di-split (lihat
   // sisa_sudah di saveInvV): baris asli = qty yang sudah diinvoice (tetap

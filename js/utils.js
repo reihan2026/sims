@@ -69,6 +69,19 @@ function modalPO(po,invVs){
   return{bruto,retur,alihKeluar,alihMasuk,modal:bruto-retur-alihKeluar+alihMasuk};
 }
 
+// ===== STOK DARI PO LAIN (item.stok) =====
+// Sisi penerima dari item.alih: baris PO tujuan yang dipenuhi dari stok bawaan
+// (po.alih_masuk), bukan dibeli ke vendor. Biayanya SUDAH masuk modal lewat
+// alihMasuk di modalPO — jangan dihitung lagi. Baris ini tidak butuh invoice
+// vendor; ivAtauStok() memberi "invoice semu" lunas supaya status/progres/
+// terima-otomatis memperlakukannya seperti item yang sudah dibeli & dibayar.
+function stokSisa(a){return (a.qty||0)-(a.dipakai||[]).reduce((s,d)=>s+(d.qty||0),0);}
+function ivAtauStok(ivObj,item){
+  if(ivObj)return ivObj;
+  if(item&&item.stok&&!item.batal)return{id:null,no:'Stok '+item.stok.dari_no,vendor:'stok '+item.stok.dari_no,bayar_status:'lunas',items:[],payments:[],returs:[],total:0,_stok:true};
+  return undefined;
+}
+
 // ===== RENDER CACHE =====
 // Computed once per render cycle, invalidated on data change
 // Avoids O(n²) re-computation inside loops

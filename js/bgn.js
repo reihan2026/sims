@@ -255,6 +255,7 @@ function _bCekSpm(P,acuan,kel,tgl){
   if(beda.length)add('w','Kolom Tanggal berisi '+beda.map(_bFmtTgl).join(', ')+' — seharusnya '+_bFmtTgl(tgl)+'.');
   return out;
 }
+function _bPorsiRows(acuan){return acuan.rows.filter(r=>r.kel==='bb'&&r.ops_porsi>0);}
 function _bSum(acuan,kel){return acuan.rows.filter(r=>r.kel===kel).reduce((s,r)=>s+r.nominal,0);}
 function _bNObu(acuan){return acuan.rows.filter(r=>r.obu).length;}
 function _bCekKuitansi(P,acuan,tgl,S){
@@ -281,10 +282,11 @@ function _bCekLpdh(P,acuan,tgl,S,ctx){
   const out=[];const add=(lv,m)=>out.push({lv,m});
   if(!P||isNaN(P.bb)){add('x','Angka LPDH tidak terbaca — upload PDF asli dari aplikasi BGN.');return out;}
   if(P.tgl!==tgl)add('x','Tanggal pelayanan '+_bFmtTgl(P.tgl)+' — seharusnya '+_bFmtTgl(tgl)+'.');
-  const bb=_bSum(acuan,'bb'),opsT=_bSum(acuan,'ops'),nObu=_bNObu(acuan),biaya=acuan.biaya_obu||0,ops=opsT+nObu*biaya,ins=_bSum(acuan,'ins');
+  const pr=_bPorsiRows(acuan),porsi=pr.reduce((s,r)=>s+r.ops_porsi,0),pTxt=pr.map(r=>_bRp(r.ops_porsi)+' '+r.nama).join(', ');
+  const bbT=_bSum(acuan,'bb'),bb=bbT-porsi,opsT=_bSum(acuan,'ops'),nObu=_bNObu(acuan),biaya=acuan.biaya_obu||0,ops=opsT+nObu*biaya+porsi,ins=_bSum(acuan,'ins');
   const cek=(lbl,doc,exp,rumus)=>{if(doc!==exp)add('x',lbl+' ditulis '+_bRp(doc)+', seharusnya '+_bRp(exp)+(rumus?' ('+rumus+')':'')+'.');else add('ok',lbl+' '+_bRp(doc)+' cocok'+(rumus?' ('+rumus+')':''));};
-  cek('Belanja bahan baku',P.bb,bb,'total transfer bahan baku Kopra');
-  cek('Biaya operasional',P.ops,ops,_bRp(opsT)+' transfer operasional + '+nObu+' × '+_bRp(biaya)+' biaya transfer antarbank');
+  cek('Belanja bahan baku',P.bb,bb,porsi?_bRp(bbT)+' transfer bahan baku Kopra − '+pTxt+' dihitung operasional':'total transfer bahan baku Kopra');
+  cek('Biaya operasional',P.ops,ops,_bRp(opsT)+' transfer operasional + '+nObu+' × '+_bRp(biaya)+' biaya transfer antarbank'+(porsi?' + '+pTxt+' (bagian transfer bahan baku)':''));
   cek('Insentif dibayarkan',P.ins_bayar,ins,'transfer Insentif Fasilitas');
   if(!isNaN(P.pm))cek('Insentif dihitung',P.ins_hitung,P.pm*(S.tarif_insentif||0),'PM '+P.pm.toLocaleString('id-ID')+' × '+_bRp(S.tarif_insentif));
   cek('Usulan top up',P.topup,bb+ops+ins,'bahan baku + operasional + insentif');
@@ -391,13 +393,17 @@ async function bgnSyncAcuan(tgl){
   const S=_kSet();
   const ref=_bRefHari(tgl);
   const cur=await ref.get();const ovr=(cur.exists&&cur.data().kel_override)||{};
+  const porsi=(cur.exists&&cur.data().porsi_ops)||{};
   const idx=(_kp.doc.batches_idx||[]).filter(b=>b.tgl===tgl&&b.status!==KOPRA_STATUS.batal);
   const rows=[],batches=[];
   for(const b of idx){
     const s=await db.collection('sims').doc('kopra_b_'+b.id).get();if(!s.exists)continue;
     const B=s.data();if(B.status===KOPRA_STATUS.batal)continue;
     batches.push({id:B.id,file:B.file||'',status:B.status});
-    (B.rows||[]).forEach(r=>rows.push({ref:r.ref,nama:r.nama,bank:r.bank,rek:_bRek(r.rek),nominal:r.nominal,ket:r.ket||'',kategori:r.kategori||'',obu:r.tipe==='OBU',kel:_bKel(r,S,ovr)}));
+    (B.rows||[]).forEach(r=>{const row={ref:r.ref,nama:r.nama,bank:r.bank,rek:_bRek(r.rek),nominal:r.nominal,ket:r.ket||'',kategori:r.kategori||'',obu:r.tipe==='OBU',kel:_bKel(r,S,ovr)};
+      // Sebagian transfer bahan baku (mis. ongkir) dicatat sebagai operasional di LPDH
+      const po=Math.min(Math.max(Number(porsi[r.ref])||0,0),r.nominal||0);if(po>0&&row.kel==='bb')row.ops_porsi=po;
+      rows.push(row);});
   }
   const acuan={rows,batches,biaya_obu:S.biaya_obu||0,belum_verif:batches.some(b=>(_kRank[b.status]||0)<1),at:new Date().toISOString(),by:_bEmail()};
   await ref.set({tgl,acuan},{merge:true});
@@ -615,8 +621,8 @@ function _bHtmlAcuan(d){
     <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Kelompok</th><th>Penerima</th><th>Rekening</th><th>Keterangan</th><th style="text-align:right">Nominal</th></tr></thead><tbody>
     ${grup.map(g=>{const rs=A.rows.filter(r=>r.kel===g);if(!rs.length)return '';
       return rs.map(r=>`<tr><td>${owner?`<select style="font-size:11px;padding:2px" onchange="bgnUbahKel('${_be(r.ref)}',this.value)">${grup.map(k=>`<option value="${k}" ${k===r.kel?'selected':''}>${BGN_LABEL[BGN_KEL_DOK[k]]}</option>`).join('')}</select>`:BGN_LABEL[BGN_KEL_DOK[g]]}</td>
-        <td>${_be(r.nama)}</td><td style="font-family:var(--mn);font-size:11px">${_be(r.bank)} ${_be(r.rek)}${r.obu?' <span class="tag tgr">OBU</span>':''}</td><td class="txt-cell" style="max-width:260px;font-size:12px">${_be(r.ket)}</td><td class="num-cell">${_bRp(r.nominal)}</td></tr>`).join('')
-        +`<tr><td colspan="4" style="text-align:right;font-size:12px;color:var(--t2)">Total ${BGN_KEL[g]}</td><td class="num-cell"><b>${_bRp(_bSum(A,g))}</b></td></tr>`;}).join('')}
+        <td>${_be(r.nama)}</td><td style="font-family:var(--mn);font-size:11px">${_be(r.bank)} ${_be(r.rek)}${r.obu?' <span class="tag tgr">OBU</span>':''}</td><td class="txt-cell" style="max-width:260px;font-size:12px">${_be(r.ket)}</td><td class="num-cell">${_bRp(r.nominal)}${g==='bb'&&r.ops_porsi?`<div style="font-size:11px;color:var(--it);white-space:nowrap">${_bRp(r.ops_porsi)} dihitung operasional di LPDH</div>`:''}${g==='bb'&&owner?`<div style="display:flex;gap:3px;justify-content:flex-end;margin-top:3px;white-space:nowrap" title="Bagian transfer ini (mis. ongkir) yang di LPDH dicatat sebagai biaya operasional"><input type="number" min="0" step="1" placeholder="Ongkir → ops" value="${r.ops_porsi||''}" style="width:96px;font-size:11px;padding:2px 4px" id="bgn-porsi-${_be(r.ref)}"><button class="btn bxs" onclick="bgnUbahPorsi('${_be(r.ref)}',document.getElementById('bgn-porsi-${_be(r.ref)}').value)">Simpan</button></div>`:''}</td></tr>`).join('')
+        +`<tr><td colspan="4" style="text-align:right;font-size:12px;color:var(--t2)">Total ${BGN_KEL[g]}</td><td class="num-cell"><b>${_bRp(_bSum(A,g))}</b>${g==='bb'&&_bPorsiRows(A).length?`<div style="font-size:11px;color:var(--t2);white-space:nowrap">menurut LPDH: ${_bRp(_bSum(A,'bb')-_bPorsiRows(A).reduce((s,r)=>s+r.ops_porsi,0))}</div>`:''}</td></tr>`;}).join('')}
     </tbody></table></div></div>`;
 }
 function _bHtmlAksi(d,H,st){
@@ -713,6 +719,17 @@ async function bgnSimpanSetting(){
 async function bgnSync(){
   _bg.busy='Mengambil transfer dari Kopra…';renderBgn();
   try{await bgnSyncAcuan(_bg.tgl);showToast('Transfer Kopra diperbarui.');}catch(e){showToast('Gagal: '+e.message,true);}
+  _bg.busy='';renderBgn();
+}
+async function bgnUbahPorsi(ref,val){
+  const id=_bDocId(_bg.tgl);const r=((_bg.day&&_bg.day.acuan&&_bg.day.acuan.rows)||[]).find(x=>x.ref===ref);
+  const n=Math.round(Number(String(val||'').replace(/[^\d]/g,''))||0);
+  if(r&&n>r.nominal){showToast('Melebihi nominal transfer '+_bRp(r.nominal)+'.',true);return;}
+  _bg.busy='Menyimpan…';renderBgn();
+  try{await _bRefHari(_bg.tgl).set({porsi_ops:{[ref]:n}},{merge:true});await bgnSyncAcuan(_bg.tgl);
+    addLog('bgn_porsi','Bagian transfer dihitung operasional di LPDH','bgn',id,ref,(r?r.nama+' ':'')+_bRp(n));
+    showToast(n?_bRp(n)+' dihitung operasional di LPDH.':'Pemisahan dihapus.');}
+  catch(e){showToast('Gagal: '+e.message,true);}
   _bg.busy='';renderBgn();
 }
 async function bgnUbahKel(ref,kel){

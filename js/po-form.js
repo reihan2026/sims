@@ -2,7 +2,7 @@
 let importedItems=[];let activeTab=0;let manualId=0;
 
 function initPOForm(){
-  ['in-no','in-date','in-dapur','in-cat-po'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['in-no','in-date','in-dapur','in-cat-po','in-sheet-po'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   document.getElementById('in-date').value=today();
   const jenisEl=document.getElementById('in-jenis');if(jenisEl)jenisEl.value='bahan_baku';
   importedItems=[];manualId=0;
@@ -123,6 +123,8 @@ function savePO(){
   items.forEach(it=>{if(!it.id)it.id=_newItemId();});
   autoMaster(dapur,[]);
   const po={id:uid(),no,date,dapur,jenis:document.getElementById('in-jenis')?.value||'bahan_baku',catatan:document.getElementById('in-cat-po').value.trim(),items,revisions:[],created:new Date().toISOString()};
+  const _sheet=typeof _psSheetId==='function'?_psSheetId(document.getElementById('in-sheet-po')?.value):null;
+  if(_sheet)po.sheet=_sheet;
   const pos=getPOs();pos.push(po);setPOs(pos);
   addLog('buat_po','Buat PO','po',po.id,po.no,po.items.length+' item · '+po.dapur);
   resetBtn();

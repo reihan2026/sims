@@ -114,6 +114,7 @@
         <div class="fg"><label class="lbl">Dapur / lokasi</label><input type="text" id="in-dapur" list="dl-dapur" placeholder="Pilih atau ketik..."><datalist id="dl-dapur"></datalist></div>
         <div class="fg"><label class="lbl">Catatan</label><input type="text" id="in-cat-po" placeholder="opsional"></div>
       </div>
+      <div class="fg" style="margin-top:6px"><label class="lbl">Link spreadsheet PO dapur (opsional — untuk tombol Update PO)</label><input type="url" id="in-sheet-po" placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=…"></div>
     </div>
     <div class="card">
       <div class="ct">Daftar bahan baku</div>
@@ -747,6 +748,19 @@
     <button class="btn bd-" id="bm-save-btn" onclick="saveBatalkanMassal()">Batalkan item</button>
   </div>
 </div></div>
+<div class="modal-bg" id="modal-update-po"><div class="modal mw">
+  <div class="mh"><span class="mht">Update PO dari spreadsheet</span><button class="btn bgh bsm" onclick="closeModal('modal-update-po')">✕</button></div>
+  <div class="mb">
+    <div id="ps-info" style="font-size:12px;margin-bottom:8px"></div>
+    <div style="display:flex;gap:6px;margin-bottom:10px"><input type="url" id="ps-link" placeholder="Link spreadsheet PO (tab PO Bahan Baku)" style="flex:1" onkeydown="if(event.key==='Enter')psBaca()"><button class="btn bp" id="ps-baca-btn" onclick="psBaca()">Baca</button></div>
+    <div id="ps-hasil"></div>
+    <div style="font-size:11px;color:var(--t3);margin-top:8px">Hanya baris yang dicentang yang diterapkan. Item yang sudah punya invoice tidak dicentang otomatis, dan invoice tidak pernah ikut diubah — koreksi tagihan lewat Edit qty/harga atau Retur di invoice terkait.</div>
+  </div>
+  <div class="mf">
+    <button class="btn" onclick="closeModal('modal-update-po')">Tutup</button>
+    <button class="btn bp" id="ps-save-btn" onclick="savePoSync()" disabled>Terapkan</button>
+  </div>
+</div></div>
 <div class="modal-bg" id="modal-sel-vendor"><div class="modal">
   <div class="mh"><span class="mht">Item terpilih dari beberapa vendor</span><button class="btn bgh bsm" onclick="closeModal('modal-sel-vendor')">✕</button></div>
   <div class="mb">
@@ -1339,8 +1353,9 @@
 <script src="js/data.js?v=0b746ac0"></script>
 <script src="js/utils.js?v=73b855b3"></script>
 <script src="js/master.js?v=084aed35"></script>
-<script src="js/po-form.js?v=c778fbe4"></script>
-<script src="js/po.js?v=0f7719a8"></script>
+<script src="js/po-form.js?v=1186d873"></script>
+<script src="js/po.js?v=d1126d6f"></script>
+<script src="js/po-sync.js?v=4d5fff0a"></script>
 <script src="js/invoice-vendor.js?v=bc311eef"></script>
 <script src="js/invoice-dapur.js?v=91f9a280"></script>
 <script src="js/cashflow.js?v=b1c31989"></script>

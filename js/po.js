@@ -84,6 +84,7 @@ function clonePO(poId){
     revisions:[{tgl:today(),changes:[{nama:'Clone dari '+po.no,qty_lama:0,qty_baru:newItems.length,harga_lama:0,harga_baru:0,alasan:'Duplikat dari PO '+po.no}]}],
     created:new Date().toISOString()
   };
+  delete newPO.sheet;delete newPO.sheet_sync; // PO minggu lain = spreadsheet lain (Update PO)
   pos.push(newPO);setPOs(pos);
   addLog('clone_po','Clone PO','po',newPO.id,newPO.no,'Dari '+po.no+' · '+newItems.length+' item');
   showToast(`PO di-clone! Membuka ${newNo}...`);
@@ -686,6 +687,7 @@ function showDetail(id){
     <button class="btn bsm bt" onclick="openNewInvV('${id}')">+ Invoice Vendor</button>
     <button class="btn bsm bpu" onclick="openNewInvD('${id}')">+ Invoice Dapur</button>
     <button class="btn bsm bi" onclick="openTambahItem('${id}')">+ Tambah Item</button>
+    <button class="btn bsm" onclick="openUpdatePO('${id}')" title="Samakan PO dengan spreadsheet dapur">⟳ Update PO</button>
     <button class="btn bsm ${window._selMode?'bd-':''}" onclick="toggleSelMode('${id}')">${window._selMode?'✕ Selesai pilih':'☑ Pilih item'}</button>
     <button class="btn bsm" onclick="clonePO('${id}')">Clone PO</button>
     <button class="btn bsm" onclick="openLaporanPO('${id}')">📄 Laporan</button>`;

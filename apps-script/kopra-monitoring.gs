@@ -8,6 +8,13 @@
  *            SETELAH semua baris dicek isinya masih sama seperti saat export.
  *            Satu baris berbeda → tidak ada yang ditulis sama sekali.
  *
+ *   - read_po : (SIMS → Update PO) baca nilai tampil satu tab spreadsheet PO
+ *               dapur berdasarkan ID spreadsheet (+ gid tab). Hanya baca;
+ *               butuh akun pemilik script punya akses ke spreadsheet itu.
+ *               Setelah menambah aksi ini: Deploy → Manage deployments →
+ *               edit deployment yang ada → Version: New version (URL tetap),
+ *               lalu izinkan ulang akses Google Sheets bila diminta.
+ *
  * Aksi tambahan (token TERPISAH, tidak membuka akses sheet):
  *   - notify_bgn : kirim email ke pemilik bahwa Dokumen BGN suatu hari siap
  *                  disetujui. Penerima diambil dari Script properties, bukan
@@ -37,6 +44,7 @@ function doPost(e) {
     if (body.action === 'ping') return _out({ ok: true, pong: true });
     if (body.action === 'read') return _out(_read(body));
     if (body.action === 'mark') return _out(_mark(body));
+    if (body.action === 'read_po') return _out(_readPo(body));
     return _out({ ok: false, error: 'Aksi tidak dikenal: ' + body.action });
   } catch (err) {
     return _out({ ok: false, error: String(err && err.message || err) });
@@ -72,6 +80,25 @@ function _read(body) {
   var lastCol = Math.min(sh.getLastColumn(), 40);
   var values = lastRow > 0 ? sh.getRange(1, 1, lastRow, lastCol).getDisplayValues() : [];
   return { ok: true, tab: sh.getName(), lastRow: lastRow, values: values };
+}
+
+// body.sheet_id: ID spreadsheet PO; body.gid (opsional): ID tab; body.po_tab
+// (opsional): nama tab cadangan bila gid kosong/tidak ketemu.
+function _readPo(body) {
+  var id = String(body.sheet_id || '');
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(id)) return { ok: false, error: 'ID spreadsheet tidak valid.' };
+  var ss = SpreadsheetApp.openById(id);
+  var sh = null;
+  if (body.gid !== undefined && body.gid !== null && body.gid !== '') {
+    var gid = parseInt(body.gid, 10);
+    ss.getSheets().forEach(function (x) { if (x.getSheetId() === gid) sh = x; });
+  }
+  if (!sh) sh = ss.getSheetByName(body.po_tab || 'PO Bahan Baku');
+  if (!sh) return { ok: false, error: 'Tab PO tidak ditemukan di spreadsheet "' + ss.getName() + '".' };
+  var lastRow = Math.min(sh.getLastRow(), 600);
+  var lastCol = Math.min(sh.getLastColumn(), 20);
+  var values = lastRow > 0 && lastCol > 0 ? sh.getRange(1, 1, lastRow, lastCol).getDisplayValues() : [];
+  return { ok: true, title: ss.getName(), tab: sh.getName(), gid: sh.getSheetId(), values: values };
 }
 
 // body.status_header: nama kolom Status Maker (mis. "Status Maker/ Yayasan")

@@ -61,11 +61,13 @@ function _psParse(values,cats){
   const catMap=new Map((cats||[]).map(c=>[c.toLowerCase(),c]));
 
   // Metadata di atas header: "No : 7/PO/KLU3/XI/2026", "Ket : Po untuk ..."
-  let no='',ket='';
+  let no='',ket='',waktu='',dari='';
   for(let i=0;i<h;i++)(rows[i]||[]).forEach(c=>{
     const t=String(c).trim();
     let m=t.match(/^no\s*[:.]\s*(.+)$/i);if(m&&!no)no=m[1].trim();
     m=t.match(/^ket\s*[:.]\s*(.+)$/i);if(m&&!ket)ket=m[1].replace(/\s+/g,' ').trim();
+    m=t.match(/^waktu\s*[:.]\s*(.+)$/i);if(m&&!waktu)waktu=m[1].trim();
+    m=t.match(/^dari\s*[:.]\s*(.+)$/i);if(m&&!dari)dari=m[1].trim();
   });
 
   const items=[],lewat=[];
@@ -93,7 +95,7 @@ function _psParse(values,cats){
     if(qty<=0)continue; // qty 0 = tidak dipesan
     items.push({baris:i+1,hari,kat:catMap.get(kat.toLowerCase())||kat,nama,qty,satuan,harga:_psHarga(cell(cHarga)),spek:cell(cKet)||'-',deadline:dl});
   }
-  return{no,ket,items,lewat};
+  return{no,ket,waktu,dari,items,lewat};
 }
 
 // po: objek PO; sheetItems: hasil _psParse().items; refsFn(item,idx) → {invV:[],invD:[]}
@@ -351,4 +353,57 @@ function savePoSync(){
   closeModal('modal-update-po');
   showToast('PO disamakan: '+ring);
   showDetail(po.id);
+}
+
+// ===== PO BARU DARI SPREADSHEET (Input PO Baru → tab "Dari spreadsheet") =====
+// Mengisi importedItems (dipakai savePO untuk tab non-manual) + No. PO,
+// tanggal, dapur, catatan, link sheet. Konvensi mengikuti PO yang sudah ada:
+// No = prefix PO bahan baku terakhir (mis. PO-BB-KLU-) + DDMMYY dari "Waktu :",
+// catatan = "<No sheet> — PO untuk <rentang dari Ket>", dapur = dapur PO terakhir.
+function _psPoBaruMeta(parsed,pos){
+  const bb=(pos||[]).filter(p=>(p.jenis||'bahan_baku')==='bahan_baku').sort((a,b)=>String(a.created||a.date).localeCompare(String(b.created||b.date)));
+  const last=bb[bb.length-1];
+  const tgl=(typeof parseDeadline==='function'&&parseDeadline(parsed.waktu))||'';
+  let no='';
+  if(tgl&&last&&/\d{6}$/.test(last.no))no=last.no.replace(/\d{6}$/,'')+tgl.slice(8,10)+tgl.slice(5,7)+tgl.slice(2,4);
+  const rentang=(parsed.ket||'').replace(/^po\s*untuk\s*(tgl|tanggal)?\.?\s*/i,'').replace(/\s*-\s*/g,' – ').replace(/\s+/g,' ').trim();
+  const catatan=[parsed.no,rentang?'PO untuk '+rentang:''].filter(Boolean).join(' — ');
+  return{no,tgl,dapur:last?last.dapur:'',catatan};
+}
+
+async function psBacaBaru(){
+  const box=document.getElementById('psb-prev');
+  const sid=_psSheetId(document.getElementById('psb-link').value.trim());
+  if(!sid){box.innerHTML='<p style="color:var(--dn);font-size:12px">Link tidak dikenali. Contoh: https://docs.google.com/spreadsheets/d/…/edit?gid=…</p>';return;}
+  const btn=document.getElementById('psb-btn');btn.disabled=true;btn.textContent='Membaca…';
+  box.innerHTML='<p style="font-size:12px;color:var(--t3)">Membaca spreadsheet…</p>';
+  importedItems=[];document.getElementById('merged-wrap').style.display='none';document.getElementById('total-prev').style.display='none';
+  try{
+    const j=await _psGas({action:'read_po',sheet_id:sid.id,gid:sid.gid,po_tab:'PO Bahan Baku'});
+    if(!j||!j.ok)throw new Error((j&&j.error)||'Gagal membaca.');
+    const parsed=_psParse(j.values,getCats());
+    if(!parsed.items.length)throw new Error('Tidak ada item terbaca di tab "'+j.tab+'".');
+    const pos=getPOs();
+    const meta=_psPoBaruMeta(parsed,pos);
+    const set=(id,v)=>{const el=document.getElementById(id);if(el&&v)el.value=v;};
+    set('in-no',meta.no);set('in-date',meta.tgl);set('in-dapur',meta.dapur);set('in-cat-po',meta.catatan);set('in-sheet-po',sid.url);
+    const jenisEl=document.getElementById('in-jenis');if(jenisEl)jenisEl.value='bahan_baku';
+    importedItems=parsed.items.map(s=>({hari:s.hari,kat:s.kat,nama:s.nama,satuan:s.satuan,qty:s.qty,harga_po:s.harga,spek:s.spek,deadline:s.deadline,
+      tipe_kirim:'fresh',harga_vendor:0,vendor:'',nota_key:null,status_kirim:'belum',tgl_kirim:'',tgl_diterima:'',retur:null}));
+    renderMerged(importedItems);
+    const perHari={};parsed.items.forEach(i=>perHari[i.hari]=(perHari[i.hari]||0)+1);
+    const dup=pos.filter(p=>(meta.no&&p.no===meta.no)||(p.sheet&&p.sheet.id===sid.id&&String(p.sheet.gid||'')===String(sid.gid||'')));
+    const tanpaKat=parsed.items.filter(i=>!getCats().some(c=>c.toLowerCase()===String(i.kat).toLowerCase())).length;
+    box.innerHTML=`<div style="font-size:12px;padding:7px 9px;background:var(--s2);border-radius:var(--r)">
+      <div><strong>${_psE(j.title)}</strong> · tab ${_psE(j.tab)}${parsed.no?' · No '+_psE(parsed.no):''}</div>
+      <div style="color:var(--ac);font-family:var(--mn);margin-top:3px">${parsed.items.length} item · ${Object.keys(perHari).length} hari (${Object.entries(perHari).map(([h,n])=>_psE(h.split(',')[0])+' '+n).join(', ')})</div>
+      ${!meta.no?'<div style="color:var(--wt);margin-top:3px">No. PO belum bisa dibuat otomatis (baris "Waktu :" tidak terbaca) — isi manual.</div>':''}
+      ${parsed.dari?`<div style="color:var(--t3);margin-top:3px">Dari sheet: ${_psE(parsed.dari)} → dapur diisi "${_psE(meta.dapur||'-')}" (dapur PO terakhir) — ubah kalau beda.</div>`:''}
+      ${tanpaKat?`<div style="color:var(--wt);margin-top:3px">${tanpaKat} item kategorinya tidak ada di master — pilih di tabel bawah.</div>`:''}
+      ${parsed.lewat.length?`<div style="color:var(--t3);margin-top:3px">${parsed.lewat.length} baris bukan item dilewati.</div>`:''}
+      ${dup.length?`<div style="color:var(--dn);margin-top:5px;font-weight:600">⚠ Sudah ada: ${dup.map(p=>`<a href="#" onclick="showDetail('${p.id}');return false">${_psE(p.no)}</a>`).join(', ')} — kemungkinan PO ini sudah pernah diinput. Untuk perubahan, pakai ⟳ Update PO di PO itu.</div>`:''}
+    </div>`;
+  }catch(e){
+    box.innerHTML=`<p style="color:var(--dn);font-size:12px">${_psE(e.message)}</p>`;
+  }finally{btn.disabled=false;btn.textContent='Baca';}
 }

@@ -7,12 +7,12 @@ function initPOForm(){
   const jenisEl=document.getElementById('in-jenis');if(jenisEl)jenisEl.value='bahan_baku';
   importedItems=[];manualId=0;
   document.getElementById('manual-tbody').innerHTML='';
-  ['paste-in','file-prev','paste-prev'].forEach(id=>{const el=document.getElementById(id);if(el)el.value!==undefined?el.value='':el.innerHTML='';});
+  ['paste-in','file-prev','paste-prev','psb-link','psb-prev'].forEach(id=>{const el=document.getElementById(id);if(el)el.value!==undefined?el.value='':el.innerHTML='';});
   document.getElementById('merged-wrap').style.display='none';
   document.getElementById('total-prev').style.display='none';
-  switchTab(0);addRow();updateDL();
+  switchTab(3);addRow();updateDL();
 }
-function switchTab(idx){activeTab=idx;[0,1,2].forEach(i=>{document.getElementById('tab-'+i).style.display=i===idx?'block':'none';document.querySelectorAll('#imp-steps .step')[i].classList.toggle('active',i===idx);});}
+function switchTab(idx){activeTab=idx;[0,1,2,3].forEach(i=>{const t=document.getElementById('tab-'+i);if(t)t.style.display=i===idx?'block':'none';const st=document.querySelector('#imp-steps .step[data-tab="'+i+'"]');if(st)st.classList.toggle('active',i===idx);});}
 function createItemRow(rowId,tbodyId,d){
   const tr=document.createElement('tr');tr.id=rowId;
   tr.innerHTML=`<td><input type="text" value="${d?.hari||''}" placeholder="Senin 20 Apr" id="${rowId}-h" style="width:105px"></td>
@@ -116,6 +116,7 @@ function savePO(){
   if(!no||!date||!dapur){showToast('Isi No. PO, tanggal, dan dapur!',true);resetBtn();return;}
   const items=activeTab===0?getManualItems():importedItems;
   if(!items.length){showToast('Tambah minimal 1 item!',true);resetBtn();return;}
+  if(getPOs().some(p=>p.no===no)&&!confirm('No. PO '+no+' sudah ada di SIMS. Tetap simpan PO baru dengan nomor yang sama?')){resetBtn();return;}
   // Kode permanen per item — lihat js/data.js (backfill) & js/po.js (pemakaian
   // di findPoItem/buildLookup). Backfill saat load akan menangkap ini juga
   // kalau terlewat, tapi memberi kode di sini menghindari jeda sebelum item

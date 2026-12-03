@@ -119,9 +119,15 @@
     <div class="card">
       <div class="ct">Daftar bahan baku</div>
       <div class="steps" id="imp-steps">
-        <div class="step active" onclick="switchTab(0)">Manual</div>
-        <div class="step" onclick="switchTab(1)">Paste Excel</div>
-        <div class="step" onclick="switchTab(2)">Upload file</div>
+        <div class="step active" data-tab="3" onclick="switchTab(3)">Dari spreadsheet</div>
+        <div class="step" data-tab="0" onclick="switchTab(0)">Manual</div>
+        <div class="step" data-tab="1" onclick="switchTab(1)">Paste Excel</div>
+        <div class="step" data-tab="2" onclick="switchTab(2)">Upload file</div>
+      </div>
+      <div id="tab-3" style="display:none">
+        <p style="font-size:12px;color:var(--t2);margin-bottom:6px">Tempel link spreadsheet PO dapur. Item (tab PO Bahan Baku), No. PO, tanggal, dapur, dan catatan terisi otomatis — periksa lalu klik Simpan PO.</p>
+        <div style="display:flex;gap:6px"><input type="url" id="psb-link" placeholder="https://docs.google.com/spreadsheets/d/…/edit?gid=…" style="flex:1" onkeydown="if(event.key==='Enter')psBacaBaru()"><button class="btn bp" id="psb-btn" onclick="psBacaBaru()">Baca</button></div>
+        <div id="psb-prev" style="margin-top:7px"></div>
       </div>
       <div id="tab-0">
         <div style="overflow-x:auto"><table class="tbl">
@@ -1353,9 +1359,9 @@
 <script src="js/data.js?v=0b746ac0"></script>
 <script src="js/utils.js?v=73b855b3"></script>
 <script src="js/master.js?v=084aed35"></script>
-<script src="js/po-form.js?v=1186d873"></script>
+<script src="js/po-form.js?v=647e7997"></script>
 <script src="js/po.js?v=d1126d6f"></script>
-<script src="js/po-sync.js?v=4d5fff0a"></script>
+<script src="js/po-sync.js?v=8e42688b"></script>
 <script src="js/invoice-vendor.js?v=bc311eef"></script>
 <script src="js/invoice-dapur.js?v=91f9a280"></script>
 <script src="js/cashflow.js?v=b1c31989"></script>

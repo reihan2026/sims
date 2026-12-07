@@ -2,17 +2,24 @@
 // Fungsi murni: tidak menyentuh _cache, tidak menulis Firestore.
 // Semua agregat yang dibutuhkan laporan setelah PO dipindah ke sims_arsip/{periode}.
 
-// PO diarsipkan setelah lebih tua dari ini.
-// Diturunkan dari 3 ke 2 pada 2026-08-28 — dokumen sudah lewat batas 1024 KB
-// (1.033 KB) dan ambang 3 bulan cuma menjangkau 1 PO / 31 KB, tidak cukup.
-const ARSIP_BULAN=2;
+// Aturan arsip (sejak 2026-12-07): per PO, bukan per bulan. PO layak diarsip
+// begitu TUTUP PENUH (lihat poTutupPenuh) dan tanggal PO-nya sudah lebih dari
+// ARSIP_HARI hari lalu. Tetap dikelompokkan per bulan (sims_arsip/{YYYY-MM});
+// satu bulan boleh diarsip bertahap — jalankanArsip menggabungkan ke dokumen
+// arsip yang sudah ada dan menghitung ulang ringkasannya, dan semua laporan
+// menjumlahkan ringkasan arsip + data hidup, jadi bulan setengah-terarsip aman.
+// Riwayat: 3 bulan → 2 bulan (2026-08-28) → per PO 21 hari (2026-12-07), karena
+// sejak PO harian (Nov 2026) satu minggu PO ≈ 100 KB dan ambang 2 bulan
+// menahan ±12 minggu data — melewati batas 1 MB dokumen sims/data.
+const ARSIP_HARI=21;
+// Batas aman satu dokumen sims_arsip/{periode} (batas Firestore 1024 KB).
+const ARSIP_DOC_MAKS_KB=950;
 
-// Batas periode: PO dengan date < batas ini layak diarsip.
-// Mengembalikan 'YYYY-MM' — periode paling awal yang MASIH ditahan di dokumen utama.
-function arsipBatasPeriode(hariIni){
-  const d=new Date((hariIni||today())+'T00:00:00');
-  d.setMonth(d.getMonth()-ARSIP_BULAN);
-  return d.toISOString().substring(0,7);
+// Tanggal batas: PO dengan date < tanggal ini (YYYY-MM-DD) boleh diarsip.
+function arsipBatasTanggal(hariIni){
+  const d=new Date((hariIni||today())+'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate()-ARSIP_HARI);
+  return d.toISOString().substring(0,10);
 }
 
 // PO tutup penuh = semua item diterima, semua invV lunas, semua invD lunas.
@@ -32,11 +39,11 @@ function poTutupPenuh(po,invvs,invds){
 
 // Kelompokkan PO yang layak arsip per periode 'YYYY-MM' (berdasarkan po.date).
 function periodeLayakArsip(pos,invvs,invds,hariIni){
-  const batas=arsipBatasPeriode(hariIni);
+  const batas=arsipBatasTanggal(hariIni);
   const per={};
   (pos||[]).forEach(po=>{
     const periode=(po.date||'').substring(0,7);
-    if(!periode||periode>=batas)return;
+    if(!periode||!(po.date<batas))return;
     if(!poTutupPenuh(po,invvs,invds))return;
     if(!per[periode])per[periode]={periode,pos:[],invvs:[],invds:[]};
     per[periode].pos.push(po);
@@ -173,8 +180,10 @@ function renderArsipPeriode(){
       </div>`).join('');
   }
 
+  const aturan=`<div style="font-size:11px;color:var(--t3);margin:8px 0 4px">PO layak diarsip kalau sudah tutup penuh (semua item diterima, semua invoice lunas) dan tanggal PO lebih dari ${ARSIP_HARI} hari lalu (sebelum ${arsipBatasTanggal()}). PO yang diarsip menjadi read-only.</div>`;
+  html+=aturan;
   if(!grup.length){
-    html+=`<div class="empty" style="padding:12px">Tidak ada periode yang layak diarsip saat ini</div>`;
+    html+=`<div class="empty" style="padding:12px">Tidak ada PO yang layak diarsip saat ini</div>`;
     el.innerHTML=html;return;
   }
 
@@ -186,6 +195,7 @@ function renderArsipPeriode(){
       <div>
         <strong style="font-size:13px">${g.periode}</strong>
         <span style="font-size:11px;color:var(--t2);margin-left:7px">${g.pos.length} PO · ${g.invvs.length} invoice vendor · ${g.invds.length} invoice dapur</span>
+        <div style="font-size:11px;color:var(--t2);margin-top:2px">${g.pos.map(p=>p.no).join(', ')}</div>
         <div style="font-size:11px;color:var(--t3);font-family:var(--mn);margin-top:2px">${kb} KB → ringkasan ${rk} KB · hemat ${kb-rk} KB</div>
       </div>
       <button class="btn bsm bw" onclick="pratinjauArsip('${g.periode}')">Pratinjau & arsipkan</button>
@@ -259,6 +269,7 @@ async function jalankanArsip(){
     const ringkas=buildRingkasan(gabPo,gabInvv,gabInvd);
     const payload={po:gabPo,invv:gabInvv,invd:gabInvd,periode,arsip_at:new Date().toISOString()};
     const kb=_arsipKB(payload);
+    if(kb>ARSIP_DOC_MAKS_KB)throw new Error('Dokumen arsip '+periode+' akan menjadi '+kb+' KB (batas aman '+ARSIP_DOC_MAKS_KB+' KB). Tidak ada data yang dipindah — hubungi developer.');
 
     await db.collection('sims_arsip').doc(periode).set(payload);
     // Verifikasi terhadap total GABUNGAN (lama + baru) — verifikasi lama

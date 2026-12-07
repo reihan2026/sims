@@ -313,6 +313,15 @@ async function muatArsipDoc(periode){
   return _arsipDocCache[periode];
 }
 
+// Cari objek di dokumen arsip yang SUDAH dimuat sesi ini (dipakai fungsi cetak
+// sebagai cadangan kalau id tidak ada di data hidup). kind: 'po'|'invv'|'invd'.
+function _arsipCariMuat(kind,id){
+  if(!id)return null;
+  for(const d of Object.values(_arsipDocCache)){const x=(d&&d[kind]||[]).find(o=>o.id===id);if(x)return x;}
+  return null;
+}
+function _arsipE(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
 async function bukaArsipPeriode(periode){
   document.getElementById('arsip-view-periode').textContent=periode;
   document.getElementById('arsip-view-body').innerHTML='<div style="padding:20px;text-align:center;color:var(--t3);font-size:12px">Memuat arsip...</div>';
@@ -355,7 +364,109 @@ async function showDetailArsip(periode,poId){
       ${(po.items||[]).map(i=>`<tr><td>${i.nama||''}</td><td style="font-size:11px">${i.kat||''}</td><td class="num" style="text-align:right">${i.qty||0}</td><td style="font-size:11px">${i.satuan||''}</td><td class="num" style="text-align:right">${fmtF(i.harga_po||0)}</td><td class="num" style="text-align:right">${fmtF(i.harga_vendor||0)}</td><td style="font-size:11px">${i.vendor||''}</td></tr>`).join('')}
     </tbody></table></div>
     <div class="ct" style="margin-top:11px">Invoice vendor (${ivs.length})</div>
-    <div style="overflow-x:auto"><table class="tbl"><tbody>${ivs.map(v=>`<tr><td style="font-weight:500">${v.no}</td><td style="font-size:12px">${v.vendor||''}</td><td style="font-family:var(--mn);font-size:11px">${v.tgl||''}</td><td class="num" style="text-align:right">${fmtF(v.total||0)}</td></tr>`).join('')||'<tr><td>—</td></tr>'}</tbody></table></div>
+    <div style="overflow-x:auto"><table class="tbl"><tbody>${ivs.map(v=>`<tr style="cursor:pointer" onclick="showInvArsip('${periode}','invv','${v.id}')"><td style="font-weight:500">${v.no}</td><td style="font-size:12px">${v.vendor||''}</td><td style="font-family:var(--mn);font-size:11px">${v.tgl||''}</td><td class="num" style="text-align:right">${fmtF(v.total||0)}</td><td><button class="btn bxs">Detail</button></td></tr>`).join('')||'<tr><td>—</td></tr>'}</tbody></table></div>
     <div class="ct" style="margin-top:11px">Invoice dapur (${ids.length})</div>
-    <div style="overflow-x:auto"><table class="tbl"><tbody>${ids.map(x=>`<tr><td style="font-weight:500">${x.no}</td><td style="font-size:12px">${x.dapur||''}</td><td style="font-family:var(--mn);font-size:11px">${x.tgl||''}</td><td class="num" style="text-align:right">${fmtF(x.total||0)}</td></tr>`).join('')||'<tr><td>—</td></tr>'}</tbody></table></div>`;
+    <div style="overflow-x:auto"><table class="tbl"><tbody>${ids.map(x=>`<tr style="cursor:pointer" onclick="showInvArsip('${periode}','invd','${x.id}')"><td style="font-weight:500">${x.no}</td><td style="font-size:12px">${x.dapur||''}</td><td style="font-family:var(--mn);font-size:11px">${x.tgl||''}</td><td class="num" style="text-align:right">${fmtF(x.total||0)}</td><td><button class="btn bxs">Detail</button></td></tr>`).join('')||'<tr><td>—</td></tr>'}</tbody></table></div>`;
 }
+
+// ===== DETAIL INVOICE ARSIP (read-only + cetak ulang) =====
+async function showInvArsip(periode,kind,id){
+  openModal('modal-arsip-view');
+  const d=await muatArsipDoc(periode);
+  const inv=(d&&d[kind]||[]).find(x=>x.id===id);
+  const body=document.getElementById('arsip-view-body');
+  if(!inv){body.innerHTML='<div class="empty">Invoice tidak ditemukan di arsip</div>';return;}
+  const po=(d.po||[]).find(p=>p.id===inv.po_id);
+  document.getElementById('arsip-view-periode').textContent=periode+' — '+inv.no;
+  const kembali=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+    ${po?`<button class="btn bxs" onclick="showDetailArsip('${periode}','${po.id}')">← ${_arsipE(po.no)}</button>`:''}
+    <button class="btn bxs" onclick="bukaArsipPeriode('${periode}')">Daftar PO ${periode}</button></div>`;
+  const tblItem=(head,rows)=>`<div style="overflow-x:auto;max-height:300px;overflow-y:auto"><table class="tbl"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const hariPendek=h=>_arsipE((h||'').split(',').slice(0,2).join(',').replace(/\s+\d{4}$/,''));
+  let isi='',cetak='';
+  if(kind==='invv'){
+    const n=invVNet_compute(inv);
+    const cb=(inv.cashbacks||[]);
+    isi=`<div style="padding:8px 11px;background:var(--ibg);border:1px solid var(--ib);border-radius:var(--r);font-size:12px;color:var(--it);margin-bottom:11px">
+        <strong>${_arsipE(inv.no)}</strong> — invoice vendor · ${_arsipE(inv.vendor||'')} · ${_arsipE(inv.tgl||'')}${po?' · '+_arsipE(po.no):''} · <em>arsip, tidak bisa diedit</em></div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-bottom:10px">
+        <span>Total: <strong class="num">${fmtF(inv.total)}</strong></span>
+        ${inv.ongkir?`<span>Ongkir: ${fmtF(inv.ongkir)}</span>`:''}
+        ${n.retur>0?`<span style="color:var(--dn)">Retur: −${fmtF(n.retur)}</span><span>Net: <strong class="num">${fmtF(n.netTotal)}</strong></span>`:''}
+        <span>Dibayar: ${fmtF(n.paid)}</span>
+        <span class="${n.sisa>0?'r':'g'}">${n.sisa>0?'Sisa: '+fmtF(n.sisa):'✓ Lunas'}</span>
+        ${cb.length?`<span style="color:var(--pu)">Cashback: +${fmtF(n.cb)}</span>`:''}
+      </div>
+      <div class="ct">Item (${(inv.items||[]).length})</div>
+      ${tblItem('<th>Nama</th><th>Hari</th><th style="text-align:right">Qty</th><th>Sat</th><th style="text-align:right">Harga</th><th style="text-align:right">Subtotal</th>',
+        (inv.items||[]).map(i=>`<tr><td>${_arsipE(i.nama)}${i.konv?`<div style="font-size:10px;color:var(--t3)">1 ${_arsipE(i.satuan)} = ${i.konv} ${_arsipE(i.satuan_po||'')}</div>`:''}</td><td style="font-size:11px">${hariPendek(i.hari)}</td><td class="num" style="text-align:right">${i.qty}</td><td style="font-size:11px">${_arsipE(i.satuan||'')}</td><td class="num" style="text-align:right">${fmtF(i.harga_vendor||0)}</td><td class="num" style="text-align:right">${fmtF((i.qty||0)*(i.harga_vendor||0))}</td></tr>`).join(''))}
+      ${_arsipPay(inv.payments,'Pembayaran ke vendor','r','−')}
+      ${(inv.returs||[]).length?`<div class="ct" style="margin-top:11px">Retur</div>${inv.returs.map(r=>`<div style="font-size:12px">${_arsipE(r.tgl)} · ${fmtF(r.val)} — ${_arsipE(r.ket||'')}</div>`).join('')}`:''}
+      ${cb.length?`<div class="ct" style="margin-top:11px">Cashback</div>${cb.map(c=>`<div style="font-size:12px">${_arsipE(c.tgl)} · ${fmtF(c.jumlah)} · ${_arsipE(getRekNama(c.rek_id))}</div>`).join('')}`:''}
+      ${(inv.edits||[]).length?`<div class="ct" style="margin-top:11px">Histori revisi</div>${inv.edits.map(e=>`<div style="font-size:12px">${_arsipE(e.tgl)} — ${_arsipE(e.catatan||'Revisi')}</div>`).join('')}`:''}
+      ${inv.catatan?`<div style="margin-top:10px;font-size:12px;color:var(--t2)">Catatan: ${_arsipE(inv.catatan)}</div>`:''}`;
+    cetak=`<button class="btn bsm" onclick="printInvV('${inv.id}')">🖨 Cetak ulang</button>`;
+  }else{
+    const recv=(inv.payments||[]).reduce((s,p)=>s+p.jumlah,0);
+    const pt=inv.type==='passthrough';
+    isi=`<div style="padding:8px 11px;background:var(--ibg);border:1px solid var(--ib);border-radius:var(--r);font-size:12px;color:var(--it);margin-bottom:11px">
+        <strong>${_arsipE(inv.no)}</strong> — invoice dapur${pt?' (pass-through)':''} · ${_arsipE(inv.dapur||'')} · ${_arsipE(inv.tgl||'')}${po?' · '+_arsipE(po.no):''} · <em>arsip, tidak bisa diedit</em></div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-bottom:10px">
+        <span>Total: <strong class="num">${fmtF(inv.total)}</strong></span>
+        <span>Diterima: ${fmtF(recv)}</span>
+        <span class="${inv.total-recv>0?'a':'g'}">${inv.total-recv>0?'Sisa: '+fmtF(inv.total-recv):'✓ Lunas'}</span>
+        ${inv.created_by?`<span style="color:var(--t3)">Dibuat: ${_arsipE(inv.created_by)}</span>`:''}
+      </div>
+      ${pt?`<div style="font-size:12px;color:var(--t2)">Pass-through — isi mengikuti invoice vendor ${(()=>{const v=(d.invv||[]).find(x=>x.id===inv.pt_inv_id);return v?`<a href="#" onclick="showInvArsip('${periode}','invv','${v.id}');return false">${_arsipE(v.no)}</a>`:'(tidak ditemukan)';})()}.</div>`:
+      `<div class="ct">Item (${(inv.items||[]).length})</div>
+      ${tblItem('<th>Nama</th><th>Hari</th><th style="text-align:right">Qty</th><th>Sat</th><th style="text-align:right">Harga</th><th style="text-align:right">Subtotal</th>',
+        (inv.items||[]).map(i=>`<tr><td>${_arsipE(i.nama)}${(i._src_items||[]).length>1?`<div style="font-size:10px;color:var(--t3)">gabungan ${i._src_items.length} baris PO</div>`:''}${i.catatan_item?`<div style="font-size:10px;color:var(--t3);font-style:italic">${_arsipE(i.catatan_item)}</div>`:''}</td><td style="font-size:11px">${hariPendek(i.hari)}</td><td class="num" style="text-align:right">${i.qty}</td><td style="font-size:11px">${_arsipE(i.satuan||'')}</td><td class="num" style="text-align:right">${fmtF(i.harga_dapur||0)}</td><td class="num" style="text-align:right">${fmtF((i.qty||0)*(i.harga_dapur||0))}</td></tr>`).join(''))}`}
+      ${_arsipPay(inv.payments,'Pembayaran dari dapur','g','+')}
+      ${inv.catatan?`<div style="margin-top:10px;font-size:12px;color:var(--t2)">Catatan: ${_arsipE(inv.catatan)}</div>`:''}`;
+    cetak=`<button class="btn bsm" onclick="printInvD('${inv.id}')">🖨 Cetak ulang</button>${inv.vendor_saya_id?` <button class="btn bsm" onclick="cetakInvDFormal('${inv.id}')">🖨 Cetak invoice mitra</button>`:''}`;
+  }
+  body.innerHTML=kembali+isi+`<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap">${cetak}</div>`;
+}
+function _arsipPay(pays,judul,cls,tanda){
+  if(!(pays||[]).length)return'';
+  return`<div class="ct" style="margin-top:11px">${judul}</div>${pays.map(p=>`<div class="pay-row"><span>${_arsipE(p.tgl)} · <strong>${_arsipE(getRekNama(p.rek_id))}</strong></span><span class="num ${cls}">${tanda}${fmtF(p.jumlah)}</span>${p.catatan?`<span style="color:var(--t3);font-size:10px">${_arsipE(p.catatan)}</span>`:''}</div>`).join('')}`;
+}
+
+// ===== PENCARIAN DI ARSIP (dipakai doGlobalSearch, js/misc.js) =====
+// Dokumen arsip dimuat sekali per sesi saat pertama kali mencari (±1 MB total,
+// satu baca per periode), lalu dicari dari memori.
+let _arsipCariStatus='belum'; // belum | memuat | siap | gagal
+function _arsipDaftarPeriode(){
+  return[...new Set([...Object.keys(getArsipRingkas()),...getArsipIdx().map(a=>a.periode)])].sort().reverse();
+}
+async function muatSemuaArsip(){
+  if(_arsipCariStatus==='memuat'||_arsipCariStatus==='siap')return;
+  _arsipCariStatus='memuat';
+  try{
+    await Promise.all(_arsipDaftarPeriode().map(p=>muatArsipDoc(p)));
+    _arsipCariStatus='siap';
+  }catch(e){console.error('Muat arsip gagal:',e);_arsipCariStatus='gagal';}
+  const inp=document.getElementById('gsearch-input');
+  if(inp&&inp.value&&document.activeElement===inp)doGlobalSearch(inp.value);
+}
+function cariDiArsip(srch,maks){
+  const hits=[];
+  for(const p of _arsipDaftarPeriode()){
+    const d=_arsipDocCache[p];if(!d)continue;
+    (d.po||[]).forEach(po=>{
+      const it=(po.items||[]).find(i=>(i.nama||'').toLowerCase().includes(srch));
+      if((po.no||'').toLowerCase().includes(srch)||(po.dapur||'').toLowerCase().includes(srch)||it)
+        hits.push({type:'Arsip',label:`${po.no} — ${po.dapur||''}`,sub:`PO · ${p}${it&&!(po.no||'').toLowerCase().includes(srch)?' · Item: '+it.nama:''}`,action:`bukaArsipPO('${p}','${po.id}')`,_prio:(po.no||'').toLowerCase().includes(srch)?0:2});
+    });
+    (d.invv||[]).forEach(v=>{
+      if((v.no||'').toLowerCase().includes(srch)||(v.vendor||'').toLowerCase().includes(srch))
+        hits.push({type:'Arsip',label:`${v.no} — ${v.vendor||''}`,sub:`Inv vendor · ${p} · ${fmtF(v.total)}`,action:`showInvArsip('${p}','invv','${v.id}')`,_prio:(v.no||'').toLowerCase().includes(srch)?0:1});
+    });
+    (d.invd||[]).forEach(x=>{
+      if((x.no||'').toLowerCase().includes(srch)||(x.dapur||'').toLowerCase().includes(srch))
+        hits.push({type:'Arsip',label:`${x.no} — ${x.dapur||''}`,sub:`Inv dapur · ${p} · ${fmtF(x.total)}`,action:`showInvArsip('${p}','invd','${x.id}')`,_prio:(x.no||'').toLowerCase().includes(srch)?0:1});
+    });
+  }
+  return hits.sort((a,b)=>a._prio-b._prio).slice(0,maks);
+}
+function bukaArsipPO(periode,poId){openModal('modal-arsip-view');showDetailArsip(periode,poId);}

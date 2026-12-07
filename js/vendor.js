@@ -635,7 +635,7 @@ async function cetakInvDBagikan(){
 // tombol di dalam jendela cetak tidak memunculkan dialog print, hanya print otomatis
 // saat jendela dimuat yang berhasil.
 function cetakInvDFormal(invId){
-  const inv=getInvD().find(d=>d.id===invId);if(!inv)return;
+  const inv=getInvD().find(d=>d.id===invId)||_arsipCariMuat('invd',invId);if(!inv)return;
   const vs=getVendorSaya().find(v=>v.id===inv.vendor_saya_id);
   const pdf=_cetakPakaiPDF();
   if(!pdf&&(!vs||!vs.paraf_ada)){printInvDFormal(invId,false);return;}
@@ -659,7 +659,7 @@ function cetakInvDFormalGo(){
 // pdfMode=true: tidak buka jendela, kembalikan {title,css,body} untuk dijadikan PDF (iOS).
 async function printInvDFormal(invId,withParaf,pdfMode){
   withParaf=!!withParaf;
-  const inv=getInvD().find(d=>d.id===invId);if(!inv)return;
+  const inv=getInvD().find(d=>d.id===invId)||_arsipCariMuat('invd',invId);if(!inv)return;
   const vs=getVendorSaya().find(v=>v.id===inv.vendor_saya_id);
   if(!vs){showToast('Vendor tidak ditemukan!',true);return;}
   let w=null;
@@ -672,7 +672,7 @@ async function printInvDFormal(invId,withParaf,pdfMode){
   w.document.write('<!DOCTYPE html><html><head><title>Menyiapkan invoice…</title></head><body style="font-family:sans-serif;padding:24px;color:#6B6560">Menyiapkan invoice…</body></html>');
   }
   try{
-  const po=getPOs().find(p=>p.id===inv.po_id);
+  const po=getPOs().find(p=>p.id===inv.po_id)||_arsipCariMuat('po',inv.po_id);
   const recv=(inv.payments||[]).reduce((s,p)=>s+p.jumlah,0);
   const sisa=inv.total-recv;
   // Load kop image

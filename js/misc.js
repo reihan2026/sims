@@ -60,7 +60,14 @@ function doGlobalSearch(q){
   invD.filter(id=>id.no.toLowerCase().includes(srch)||id.dapur.toLowerCase().includes(srch)).slice(0,3).forEach(id=>{
     hits.push({type:'Inv Dapur',label:`${id.no} — ${id.dapur}`,sub:`${fmtF(id.total)} · ${id.terima_status==='lunas'?'Lunas':'Blm terima'}`,action:`showInvDDetail('${id.id}')`});
   });
-  if(!hits.length){res.innerHTML='<div class="gsr-item" style="color:var(--t3)">Tidak ada hasil</div>';res.classList.add('open');return;}
+  // Arsip: dimuat sekali per sesi saat mencari (lihat js/arsip-data.js)
+  let arsipInfo='';
+  if(typeof cariDiArsip==='function'&&_arsipDaftarPeriode().length){
+    if(_arsipCariStatus==='siap')hits.push(...cariDiArsip(srch,5));
+    else if(_arsipCariStatus==='gagal')arsipInfo='<div class="gsr-item" style="color:var(--t3);font-size:11px">Arsip gagal dimuat</div>';
+    else{arsipInfo='<div class="gsr-item" style="color:var(--t3);font-size:11px">Mencari juga di arsip…</div>';muatSemuaArsip();}
+  }
+  if(!hits.length){res.innerHTML='<div class="gsr-item" style="color:var(--t3)">Tidak ada hasil</div>'+arsipInfo;res.classList.add('open');return;}
   let lastType='';
   res.innerHTML=hits.map(h=>{
     const secHeader=h.type!==lastType?`<div class="gsr-sec">${h.type}</div>`:'';;lastType=h.type;
@@ -68,7 +75,7 @@ function doGlobalSearch(q){
       <div style="font-weight:500">${h.label}</div>
       <div style="font-size:10px;color:var(--t3);font-family:var(--mn)">${h.sub}</div>
     </div>`;
-  }).join('');
+  }).join('')+arsipInfo;
   res.classList.add('open');
 }
 // Close global search on outside click
@@ -79,8 +86,8 @@ document.addEventListener('click',e=>{
 
 const PRINT_CSS=`body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;margin:0;padding:20px;font-size:13px;color:#1A1814}.w{max-width:720px;margin:0 auto}.h{display:flex;justify-content:space-between;margin-bottom:22px;padding-bottom:14px;border-bottom:2px solid #1A1814}.t{font-size:22px;font-weight:700}.m{font-size:11px;color:#6B6560;font-family:'Courier New',monospace;margin-top:3px}.tbl{width:100%;border-collapse:collapse;margin:14px 0;font-size:12px}.tbl th{background:#F5F3EE;padding:7px 9px;text-align:left;border:1px solid #D8D3C8;font-size:10px;text-transform:uppercase;letter-spacing:.05em;font-weight:600}.tbl td{padding:7px 9px;border:1px solid #D8D3C8}.tot{text-align:right;margin-top:10px}.tot-main{font-size:16px;font-weight:600}.stamp{margin-top:40px;display:flex;gap:60px}.stamp-box{flex:1;text-align:center;font-size:11px;border-top:1px solid #D8D3C8;padding-top:7px;margin-top:56px}.ft{margin-top:28px;font-size:11px;color:#9E9890;border-top:1px solid #D8D3C8;padding-top:9px}`;
 function printInvV(invId){
-  const inv=getInvV().find(v=>v.id===invId);if(!inv)return;
-  const po=getPOs().find(p=>p.id===inv.po_id);const n=invVNet(inv);
+  const inv=getInvV().find(v=>v.id===invId)||_arsipCariMuat('invv',invId);if(!inv)return;
+  const po=getPOs().find(p=>p.id===inv.po_id)||_arsipCariMuat('po',inv.po_id);const n=invVNet(inv);
   const css=PRINT_CSS;
   const body=`<div class="w"><div class="h"><div><div class="t">INVOICE VENDOR</div><div class="m">${inv.no} · ${inv.tgl}${(inv.edits||[]).length?' · Rev '+inv.edits.length:''}</div></div><div style="text-align:right"><div style="font-weight:600;font-size:14px">SIMS</div><div style="font-size:12px;color:#6B6560">Sistem Internal Manajemen Suplai</div></div></div>
   <div style="display:flex;justify-content:space-between;margin-bottom:18px;font-size:13px"><div><div style="font-size:10px;text-transform:uppercase;color:#9E9890;margin-bottom:2px">Dari Vendor</div><div style="font-weight:600">${inv.vendor}</div></div><div style="text-align:right"><div style="font-size:10px;text-transform:uppercase;color:#9E9890;margin-bottom:2px">PO</div><div style="font-weight:600">${po?po.no+' — '+po.dapur:'—'}</div>${inv.jatuh?`<div style="font-size:11px;color:#9E9890">Jatuh tempo: ${inv.jatuh}</div>`:''}</div></div>
@@ -93,8 +100,8 @@ function printInvV(invId){
   const w=window.open('','_blank','width=820,height=720');w.document.write(`<!DOCTYPE html><html><head><title>${inv.no}</title><style>${css}</style></head><body>${body}<script>window.print();<\/script></body></html>`);w.document.close();
 }
 function printInvD(invId){
-  const inv=getInvD().find(d=>d.id===invId);if(!inv)return;
-  const po=getPOs().find(p=>p.id===inv.po_id);const recv=(inv.payments||[]).reduce((s,p)=>s+p.jumlah,0);
+  const inv=getInvD().find(d=>d.id===invId)||_arsipCariMuat('invd',invId);if(!inv)return;
+  const po=getPOs().find(p=>p.id===inv.po_id)||_arsipCariMuat('po',inv.po_id);const recv=(inv.payments||[]).reduce((s,p)=>s+p.jumlah,0);
   const items=inv.type==='passthrough'?[{nama:'Pass-through — lihat invoice vendor terlampir',qty:1,satuan:'',harga_dapur:inv.total}]:inv.items;
   const css=PRINT_CSS;
   const body=`<div class="w"><div class="h"><div><div class="t">INVOICE</div><div class="m">${inv.no} · ${inv.tgl}${inv.type==='passthrough'?' · Pass-through':''}</div></div><div style="text-align:right"><div style="font-weight:600;font-size:14px">SIMS</div></div></div>

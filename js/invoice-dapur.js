@@ -1,6 +1,9 @@
 // ===== INVOICE DAPUR =====
 let invDRows=0;
-let _invDMergedKeys=new Set();let _invDNameGroups={};
+// Penggabungan baris di form invoice dapur: _invDMerges = daftar grup pilihan
+// user, tiap grup = array _idx (index baris PO) dengan nama+satuan sama.
+// _invDPick = picker yang sedang terbuka {key, sel:Set(_idx)}.
+let _invDMerges=[];let _invDNameGroups={};let _invDPick=null;
 let _invdAppendTarget=null;
 function openNewInvD(poId,itemId,itemIdx){
   // Selalu mulai dari mode "buat baru" — kalau sebelumnya modal ini dipakai
@@ -27,7 +30,7 @@ function openNewInvD(poId,itemId,itemIdx){
   if(invdInfo)invdInfo.textContent='';
   const katF=document.getElementById('kat-invd-filter');if(katF){katF.style.display='none';katF.value='';}
   const srchI=document.getElementById('srch-invd-item');if(srchI){srchI.style.display='none';srchI.value='';}
-  _invDMergedKeys=new Set();_invDNameGroups={};const mergeBtn=document.getElementById('invd-merge-btn');if(mergeBtn)mergeBtn.style.display='none';
+  _invDMerges=[];_invDPick=null;_invDNameGroups={};const mergeBtn=document.getElementById('invd-merge-btn');if(mergeBtn)mergeBtn.style.display='none';
   const pos=getPOs();document.getElementById('invd-po').innerHTML='<option value="">— Pilih PO —</option>'+pos.map(p=>`<option value="${p.id}" ${p.id===poId?'selected':''}>${p.no} — ${p.dapur}</option>`).join('');
   // PT dropdown: only unpaid invV that don't already have a linked pass-through invD
   const ptUsedIds=new Set(getInvD().filter(d=>d.type==='passthrough'&&d.pt_inv_id).map(d=>d.pt_inv_id));
@@ -54,6 +57,14 @@ function loadInvDItems(){
 
   const boxes=document.getElementById('invd-item-boxes');
   const info=document.getElementById('invd-items-info');
+  // Simpan isian (centang, harga, catatan) supaya tidak hilang saat tabel
+  // dirender ulang karena gabung/pisah baris. Kunci = id item PO (atau gabungan id).
+  const _isian=new Map();
+  if(boxes)boxes.querySelectorAll('.invd-cb').forEach(cb=>{
+    const k=cb.dataset.itemId?'i:'+cb.dataset.itemId:(cb.dataset.mergedItemIds?'m:'+cb.dataset.mergedItemIds:'');if(!k)return;
+    const rid=cb.id.replace('cb-','');
+    _isian.set(k,{c:cb.checked,h:document.getElementById('h-'+rid)?.value,t:document.getElementById('icat-'+rid)?.value});
+  });
   if(boxes)boxes.innerHTML='';if(info)info.textContent='';
 
   // Build set of already-covered items from ALL existing invD for this PO
@@ -145,15 +156,20 @@ function loadInvDItems(){
     calcInvDTotal();return;
   }
 
-  // Merge mode: group same nama+satuan — each key can be independently merged
+  // Penggabungan: kandidat = baris dengan nama+satuan sama. User memilih baris
+  // mana yang digabung (picker; baris hari yang sama tercentang otomatis).
+  // "Gabung semua" di atas tabel = gabung seluruh baris tiap nama+satuan.
   _invDNameGroups={};
   available.forEach(i=>{const k=i.nama+'||'+i.satuan;if(!_invDNameGroups[k])_invDNameGroups[k]=[];_invDNameGroups[k].push(i);});
-  // Remove merged keys that are no longer mergeable
-  [..._invDMergedKeys].forEach(k=>{if(!_invDNameGroups[k]||_invDNameGroups[k].length<2)_invDMergedKeys.delete(k);});
+  const availIdx=new Map(available.map(i=>[i._idx,i]));
+  // Buang grup yang tidak valid lagi (baris sudah tertagih / hilang)
+  _invDMerges=_invDMerges.map(m=>m.filter(x=>availIdx.has(x))).filter(m=>m.length>1);
+  if(_invDPick&&!(_invDNameGroups[_invDPick.key]||[]).length)_invDPick=null;
+  const mergedOf=new Map();_invDMerges.forEach((m,mi)=>m.forEach(x=>mergedOf.set(x,mi)));
   const mergeableKeys=Object.keys(_invDNameGroups).filter(k=>_invDNameGroups[k].length>1);
   const hasMergeable=mergeableKeys.length>0;
-  const anyMerged=mergeableKeys.some(k=>_invDMergedKeys.has(k));
-  const allMerged=hasMergeable&&mergeableKeys.every(k=>_invDMergedKeys.has(k));
+  const anyMerged=_invDMerges.length>0;
+  const allMerged=hasMergeable&&mergeableKeys.every(k=>_invDNameGroups[k].every(i=>mergedOf.has(i._idx)));
   const mergeBtn=document.getElementById('invd-merge-btn');
   if(mergeBtn){
     mergeBtn.style.display=hasMergeable?'':'none';
@@ -164,20 +180,30 @@ function loadInvDItems(){
       mergeBtn.style.borderColor=anyMerged?'var(--ac)':'var(--bd)';
     }
   }
-  const displayItems=[];
-  Object.entries(_invDNameGroups).forEach(([k,grp])=>{
-    if(_invDMergedKeys.has(k)&&grp.length>1){
+  const displayItems=[];const doneMerge=new Set();
+  available.forEach(item=>{
+    const k=item.nama+'||'+item.satuan;
+    const mi=mergedOf.get(item._idx);
+    if(mi!=null){
+      if(doneMerge.has(mi))return;doneMerge.add(mi);
+      const grp=_invDMerges[mi].map(x=>availIdx.get(x));
       const refs=grp.map(i=>i.harga_ref).filter(Boolean);
       const refMin=refs.length?Math.min(...refs):0;const refMax=refs.length?Math.max(...refs):0;
-      displayItems.push({...grp[0],qty:grp.reduce((s,i)=>s+(i.qty||0),0),harga_ref:refMax,
-        _refRange:refMin!==refMax,_refMin:refMin,_merged:true,_srcItems:grp,_noInvV:grp.some(i=>i._noInvV),_mergeKey:k});
-    } else {
-      grp.forEach((item,gi)=>{displayItems.push({...item,_dupFirst:gi===0,_dupKey:grp.length>1?k:null,_dupCount:grp.length});});
+      const hariSama=grp.every(i=>(i.hari||'')===(grp[0].hari||''));
+      displayItems.push({...grp[0],qty:Math.round(grp.reduce((s,i)=>s+(i.qty||0),0)*1000)/1000,harga_ref:refMax,
+        _refRange:refMin!==refMax,_refMin:refMin,_merged:true,_srcItems:grp,_noInvV:grp.some(i=>i._noInvV),_mergeIdx:mi,_hariSama:hariSama});
+      return;
     }
+    const kandidat=(_invDNameGroups[k]||[]).filter(i=>!mergedOf.has(i._idx));
+    // Tombol Gabung… hanya di baris yang punya kembaran di hari yang sama, dan
+    // di baris pertama grupnya (untuk gabung lintas hari) — tidak di semua baris.
+    const kembarHari=kandidat.filter(i=>(i.hari||'')===(item.hari||'')).length>1;
+    const pertama=kandidat[0]&&kandidat[0]._idx===item._idx;
+    displayItems.push({...item,_dupKey:kandidat.length>1&&(kembarHari||pertama)?k:null,_dupCount:kandidat.length});
   });
 
-  // Group by hari
-  const byHari={};displayItems.forEach(i=>{const k=i._merged?'—':i.hari||'—';if(!byHari[k])byHari[k]=[];byHari[k].push(i);});
+  // Group by hari — gabungan dalam satu hari tetap di bawah harinya
+  const byHari={};displayItems.forEach(i=>{const k=i._merged&&!i._hariSama?'—':i.hari||'—';if(!byHari[k])byHari[k]=[];byHari[k].push(i);});
 
   const noInvVCount=displayItems.filter(i=>i._noInvV).length;
   let html=noInvVCount?`<div style="margin-bottom:8px;padding:8px 10px;background:var(--wbg);border:1px solid var(--wb);border-radius:var(--r);font-size:12px;color:var(--wt)">⚠ ${noInvVCount} item belum memiliki invoice vendor — pastikan sudah diinput sebelum menagih ke dapur.</div>`:'';
@@ -209,7 +235,7 @@ function loadInvDItems(){
           data-qty="${item.qty||0}" data-sat="${item.satuan||''}"
           data-hv="${item.harga_ref||0}" data-hari="${item.hari||''}" data-deadline="${item.deadline||''}" data-invv-id="${item.invv_id||''}" ${itemIdAttr}
           ${mergedIdxsAttr} ${mergedInvvidsAttr} ${mergedItemIdsAttr} checked onchange="calcInvDTotal()"></td>
-        <td style="padding:7px 8px;font-weight:500">${item.nama}${!item._merged&&item.deadline?'<div style="font-size:10px;color:var(--t3)">Deadline: '+item.deadline+'</div>':''}${item._merged?`<div style="font-size:10px;color:var(--t3);margin-top:1px">Gabungan ${item._srcItems.length} item · <button type="button" onclick="toggleInvDMergeKey('${(item._mergeKey||'').replace(/'/g,'\\\'')}')" style="font-size:10px;padding:0 5px;border:1px solid var(--bd);border-radius:var(--r);background:var(--bg);color:var(--t2);cursor:pointer;line-height:1.6">Pisah</button></div>`:''}${item._dupFirst&&item._dupKey?`<div style="margin-top:2px"><button type="button" onclick="toggleInvDMergeKey('${(item._dupKey||'').replace(/'/g,'\\\'')}')" style="font-size:10px;padding:0 5px;border:1px solid var(--ac);border-radius:var(--r);background:var(--bg);color:var(--ac);cursor:pointer;line-height:1.6">Gabung ${item._dupCount}×</button></div>`:''}${item._noInvV?'<div style="font-size:10px;color:var(--wt);margin-top:2px">⚠ Belum ada invoice vendor</div>':''}<input type="text" id="icat-${rid}" placeholder="Catatan item (opsional)…" style="display:block;margin-top:4px;width:100%;font-size:11px;font-weight:normal;padding:2px 5px;border:1px solid var(--bd);border-radius:var(--r);background:var(--bg);color:var(--t1)"></td>
+        <td style="padding:7px 8px;font-weight:500">${item.nama}${!item._merged&&item.deadline?'<div style="font-size:10px;color:var(--t3)">Deadline: '+item.deadline+'</div>':''}${item._merged?`<div style="font-size:10px;color:var(--t3);margin-top:1px">Gabungan ${item._srcItems.length} baris (${item._srcItems.map(s=>(item._hariSama?'':(s.hari||'').split(',')[0]+' ')+s.qty).join(' + ')} ${item.satuan}) · <button type="button" onclick="pisahInvDMerge(${item._mergeIdx})" style="font-size:10px;padding:0 5px;border:1px solid var(--bd);border-radius:var(--r);background:var(--bg);color:var(--t2);cursor:pointer;line-height:1.6">Pisah</button></div>`:''}${item._dupKey&&!_invDPick?`<div style="margin-top:2px"><button type="button" onclick="bukaInvDPick(${item._idx})" style="font-size:10px;padding:0 5px;border:1px solid var(--ac);border-radius:var(--r);background:var(--bg);color:var(--ac);cursor:pointer;line-height:1.6">Gabung…</button></div>`:''}${item._noInvV?'<div style="font-size:10px;color:var(--wt);margin-top:2px">⚠ Belum ada invoice vendor</div>':''}<input type="text" id="icat-${rid}" placeholder="Catatan item (opsional)…" style="display:block;margin-top:4px;width:100%;font-size:11px;font-weight:normal;padding:2px 5px;border:1px solid var(--bd);border-radius:var(--r);background:var(--bg);color:var(--t1)"></td>
         <td style="padding:7px 8px;text-align:center;font-family:var(--mn);white-space:nowrap">${item.qty} ${item.satuan}${!item._merged&&item._qtyInvV!=null?`<div style="font-size:10px;color:var(--t3)" title="Qty dibatasi ke qty PO">Inv. vendor: ${item._qtyInvV} ${item.satuan}</div>`:''}</td>
         <td style="padding:7px 8px;font-family:var(--mn);font-size:11px;color:var(--t3)">${refDisplay}</td>
         <td style="padding:7px 8px"><input type="number" class="invd-h" id="h-${rid}" value="${item.harga||''}" min="0"
@@ -218,10 +244,19 @@ function loadInvDItems(){
         <td style="padding:7px 8px;font-size:11px;font-family:var(--mn);color:var(--t3)" id="pct-${rid}">${pct!==null?'+'+pct+'%':'—'}</td>
         <td style="padding:7px 8px;text-align:right;font-family:var(--mn)" id="sub-${rid}">${sub>0?fmtF(sub):'—'}</td>
       </tr>`;
+      if(_invDPick&&!item._merged&&item._idx===_invDPick.anchor)html+=_invDPickHtml();
     });
   });
   html+='</tbody></table>';
   if(boxes)boxes.innerHTML=html;
+  if(boxes&&_isian.size)boxes.querySelectorAll('.invd-cb').forEach(cb=>{
+    const k=cb.dataset.itemId?'i:'+cb.dataset.itemId:(cb.dataset.mergedItemIds?'m:'+cb.dataset.mergedItemIds:'');
+    const v=_isian.get(k);if(!v)return;
+    const rid=cb.id.replace('cb-','');
+    cb.checked=v.c;
+    const h=document.getElementById('h-'+rid);if(h&&v.h!=null&&v.h!==h.value){h.value=v.h;updateInvDHarga(h);}
+    const t=document.getElementById('icat-'+rid);if(t&&v.t)t.value=v.t;
+  });
   const katFilter=document.getElementById('kat-invd-filter');
   const srchBar=document.getElementById('srch-invd-item');
   if(katFilter){
@@ -255,13 +290,45 @@ function filterInvDItems(){
 }
 function toggleInvDMerge(){
   const mergeableKeys=Object.keys(_invDNameGroups).filter(k=>_invDNameGroups[k].length>1);
-  const allMerged=mergeableKeys.length>0&&mergeableKeys.every(k=>_invDMergedKeys.has(k));
-  if(allMerged){_invDMergedKeys.clear();}else{mergeableKeys.forEach(k=>_invDMergedKeys.add(k));}
+  const inMerge=new Set(_invDMerges.flat());
+  const allMerged=mergeableKeys.length>0&&mergeableKeys.every(k=>_invDNameGroups[k].every(i=>inMerge.has(i._idx)));
+  _invDPick=null;
+  _invDMerges=allMerged?[]:mergeableKeys.map(k=>_invDNameGroups[k].map(i=>i._idx));
   loadInvDItems();
 }
-function toggleInvDMergeKey(k){
-  if(_invDMergedKeys.has(k))_invDMergedKeys.delete(k);else _invDMergedKeys.add(k);
+function pisahInvDMerge(mi){_invDMerges.splice(mi,1);loadInvDItems();}
+// Picker gabung: semua baris nama+satuan sama yang belum tergabung; baris di
+// hari yang sama dengan baris yang diklik tercentang otomatis.
+function bukaInvDPick(idx){
+  const k=Object.keys(_invDNameGroups).find(k=>_invDNameGroups[k].some(i=>i._idx===idx));if(!k)return;
+  const inMerge=new Set(_invDMerges.flat());
+  const anchor=_invDNameGroups[k].find(i=>i._idx===idx);
+  const sel=new Set(_invDNameGroups[k].filter(i=>!inMerge.has(i._idx)&&(i.hari||'')===(anchor.hari||'')).map(i=>i._idx));
+  _invDPick={key:k,anchor:idx,sel};
   loadInvDItems();
+}
+function _invDPickHtml(){
+  const P=_invDPick;const inMerge=new Set(_invDMerges.flat());
+  const rows=(_invDNameGroups[P.key]||[]).filter(i=>!inMerge.has(i._idx));
+  const tot=rows.filter(i=>P.sel.has(i._idx)).reduce((s,i)=>s+(i.qty||0),0);
+  return`<tr id="invd-pick-row"><td colspan="7" style="padding:8px 10px;background:var(--abg);border:1px solid var(--ab)">
+    <div style="font-size:11px;font-weight:600;margin-bottom:4px">Pilih baris ${rows[0]?.nama||''} yang digabung jadi satu baris invoice:</div>
+    ${rows.map(i=>`<label style="display:flex;gap:6px;align-items:center;font-size:12px;margin:2px 0;cursor:pointer"><input type="checkbox" ${P.sel.has(i._idx)?'checked':''} onchange="pilihInvDPick(${i._idx},this.checked)"> ${i.hari||'(tanpa hari)'} — <span style="font-family:var(--mn)">${i.qty} ${i.satuan}</span>${i._noInvV?' <span style="color:var(--wt);font-size:10px">belum ada inv vendor</span>':''}</label>`).join('')}
+    <div style="display:flex;gap:6px;align-items:center;margin-top:6px">
+      <button type="button" class="btn bsm bp" ${P.sel.size<2?'disabled':''} onclick="simpanInvDPick()">Gabung ${P.sel.size} baris${P.sel.size>1?' = '+(Math.round(tot*1000)/1000)+' '+(rows[0]?.satuan||''):''}</button>
+      <button type="button" class="btn bsm" onclick="_invDPick=null;loadInvDItems()">Batal</button>
+    </div></td></tr>`;
+}
+function pilihInvDPick(idx,on){
+  if(!_invDPick)return;if(on)_invDPick.sel.add(idx);else _invDPick.sel.delete(idx);
+  // Render ulang baris picker saja — harga/catatan yang sudah diketik di baris lain tidak hilang
+  const tr=document.getElementById('invd-pick-row');if(tr)tr.outerHTML=_invDPickHtml();else loadInvDItems();
+}
+function simpanInvDPick(){
+  if(!_invDPick||_invDPick.sel.size<2)return;
+  // Urutkan sesuai urutan baris di PO supaya baris pertama (acuan hari/harga) stabil
+  _invDMerges.push([..._invDPick.sel].sort((a,b)=>a-b));
+  _invDPick=null;loadInvDItems();
 }
 
 function updateInvDHarga(input){
@@ -392,8 +459,9 @@ function openTambahItemInvD(invdId){
   poSel.innerHTML=`<option value="${inv.po_id}" selected></option>`;
   poSel.value=inv.po_id;poSel.disabled=true;
 
-  invDRows=0;_invDMergedKeys=new Set();_invDNameGroups={};
+  invDRows=0;_invDMerges=[];_invDPick=null;_invDNameGroups={};
   const mergeBtn=document.getElementById('invd-merge-btn');if(mergeBtn)mergeBtn.style.display='none';
+  const _bx=document.getElementById('invd-item-boxes');if(_bx)_bx.innerHTML=''; // jangan bawa isian form sebelumnya
   loadInvDItems();
   // loadInvDItems mencentang semua item tersedia secara default (cocok untuk
   // alur "buat invoice baru" — biasanya memang mau ambil semua sisa). Di mode

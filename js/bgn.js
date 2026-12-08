@@ -23,7 +23,7 @@ const BGN_LABEL={spm_bb:'SPM Bahan Baku',spm_ops:'SPM Operasional',kuitansi:'Kui
 const BGN_KEL={bb:'bahan baku',ops:'operasional',ins:'Insentif Fasilitas'};
 const BGN_KEL_DOK={bb:'spm_bb',ops:'spm_ops',ins:'kuitansi'};
 const BGN_STATUS={tunggu:'Menunggu dokumen',acuan:'Menunggu data transfer',selisih:'Ada selisih',siap:'Siap disetujui',tolak:'Ditolak',ok:'Disetujui'};
-const BGN_DEFAULT={nama_ttd:'Reihan Putra Utama',tarif_insentif:2000,ttd_lebar:1.6,ttd_turun:0.35,dapur_emails:[],notify_url:'',notify_token:''};
+const BGN_DEFAULT={nama_ttd:'Reihan Putra Utama',tarif_insentif:2000,ttd_lebar:1.6,ttd_turun:0.35,ttd_naik_spm:1.6,dapur_emails:[],notify_url:'',notify_token:''};
 const BGN_CDN={
   pdfjs:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
@@ -655,6 +655,7 @@ function _bHtmlSetting(){
       <label>Insentif per PM (Rp)<input type="number" id="bgn-set-tarif" value="${S.tarif_insentif}" style="width:100%"></label>
       <label>Lebar tanda tangan (× lebar nama)<input type="number" step="0.1" id="bgn-set-lebar" value="${S.ttd_lebar}" style="width:100%"></label>
       <label>Turun di bawah garis nama (× tinggi huruf)<input type="number" step="0.05" id="bgn-set-turun" value="${S.ttd_turun}" style="width:100%"></label>
+      <label>Naik ekstra di SPM BB &amp; SPM OPS — di atas garis tanda tangan (× tinggi huruf)<input type="number" step="0.1" id="bgn-set-naik-spm" value="${S.ttd_naik_spm!=null?S.ttd_naik_spm:BGN_DEFAULT.ttd_naik_spm}" style="width:100%"></label>
     </div>
     <div style="margin-top:14px;font-size:12px"><b>Email notifikasi</b> — saat keempat dokumen cocok (status Siap disetujui), Apps Script mengirim email ke alamat di Script properties <code>NOTIFY_TO</code>. Token ini terpisah dari token Export Kopra dan hanya bisa mengirim email ke Anda.
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:6px">
@@ -708,7 +709,7 @@ async function bgnSimpanSetting(){
   if(emails.some(e=>tim.includes(e)||e===_bg.cfg.owner_email)){showToast('Email tim dapur tidak boleh sama dengan email tim SIMS / pemilik.',true);return;}
   if(!tim.includes(_bg.cfg.owner_email))tim.unshift(_bg.cfg.owner_email);
   const settings=Object.assign({},_bS(),{nama_ttd:v('bgn-set-nama').trim()||BGN_DEFAULT.nama_ttd,tarif_insentif:parseInt(v('bgn-set-tarif'),10)||0,
-    ttd_lebar:parseFloat(v('bgn-set-lebar'))||BGN_DEFAULT.ttd_lebar,ttd_turun:parseFloat(v('bgn-set-turun'))||0,
+    ttd_lebar:parseFloat(v('bgn-set-lebar'))||BGN_DEFAULT.ttd_lebar,ttd_turun:parseFloat(v('bgn-set-turun'))||0,ttd_naik_spm:(x=>isNaN(x)?BGN_DEFAULT.ttd_naik_spm:x)(parseFloat(v('bgn-set-naik-spm'))),
     notify_url:v('bgn-set-nurl').trim(),notify_token:v('bgn-set-ntoken').trim()});
   if(settings.notify_url&&!/^https:\/\/script\.google\.com\//.test(settings.notify_url)){showToast('URL notifikasi harus URL Web App Apps Script (https://script.google.com/…).',true);return;}
   const cfg=Object.assign({},_bg.cfg,{dapur_emails:emails,tim_emails:tim,settings});
@@ -856,13 +857,18 @@ async function bgnUploadTtd(file){
 }
 
 // ----- Pasang tanda tangan (pdf-lib) -----
-async function _bPasangTtd(bytes,pos,ttd,S){
+// SPM BB & SPM OPS punya garis tanda tangan di atas nama; tanpa naik ekstra
+// gambar menimpa garis itu. ttd_naik_spm (× tinggi huruf) hanya untuk kedua
+// SPM — Kuitansi & LPDH (tanpa garis) tetap pakai ttd_turun saja.
+const BGN_ADA_GARIS=['spm_bb','spm_ops'];
+async function _bPasangTtd(bytes,pos,ttd,S,jenis){
   const L=await _bPdfLib();
   const doc=await L.PDFDocument.load(bytes);
   const img=await doc.embedPng(_bUnB64(ttd.png.split(',')[1]));
   const page=doc.getPage(pos.p-1);
   const w=Math.max(80,Math.min(180,pos.w*(S.ttd_lebar||1.6)));const h=w*ttd.h/ttd.w;
-  const x=pos.x+pos.w/2-w/2;const y=pos.y-(pos.h||10)*(S.ttd_turun||0);
+  const naik=BGN_ADA_GARIS.includes(jenis)?(S.ttd_naik_spm!=null?S.ttd_naik_spm:BGN_DEFAULT.ttd_naik_spm):0;
+  const x=pos.x+pos.w/2-w/2;const y=pos.y-(pos.h||10)*((S.ttd_turun||0)-naik);
   page.drawImage(img,{x,y,width:w,height:h});
   doc.setModificationDate(new Date());
   return new Uint8Array(await doc.save());
@@ -893,7 +899,7 @@ async function bgnSiapkanTtd(){
       const pos=_bPosNama(R.items,S.nama_ttd);
       if(!pos)throw new Error(BGN_LABEL[j]+': nama "'+S.nama_ttd+'" tidak ditemukan di PDF — tidak tahu di mana tanda tangan dipasang.');
       fresh[j]={parsed:_bParse(j,R.items)};
-      signed[j]={bytes:await _bPasangTtd(bytes,pos,ttd,S),pos,versi:x.versi};
+      signed[j]={bytes:await _bPasangTtd(bytes,pos,ttd,S,j),pos,versi:x.versi};
     }
     const H=_bCekSemua(fresh,acuan,tgl,S,_bg.prev);
     _bg.preview={signed,H,tgl,acuan};_bg.busy='';

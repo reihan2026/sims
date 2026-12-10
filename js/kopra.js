@@ -23,6 +23,9 @@ const KOPRA_DEFAULT_SETTINGS={
   kategori_operasional:['Operasional','Insentif Fasilitas'],
   rutin:['Insentif PIC','Insentif Fasilitas','Gaji Relawan'],
   rekon_mode:'usulan',
+  // true = setelah batch terverifikasi, invoice dengan tepat satu kandidat jelas
+  // langsung dicatat lunas (tanpa klik "Catat semua"). Hanya berlaku bila rekon_mode='catat'.
+  rekon_otomatis:false,
   // cara: 'terima' = Rekam terima di INV-D vendor mitra ke rekening `rek`;
   //       'pt'     = Konversi pass-through INV-V vendor `vendor`, cashback tidak dicentang.
   // Semua pencocokan nama = "mengandung", tanpa beda huruf besar/kecil.
@@ -518,7 +521,8 @@ function _kHtmlSetting(){
       <div class="fg"><label class="lbl">Awalan referensi / batas remark</label><div style="display:flex;gap:6px"><input type="text" id="kset-prefix" value="${_ke(S.ref_prefix)}"><input type="number" id="kset-max" value="${S.remark_max}" style="width:80px"></div></div>
     </div>
     <div class="fg"><label class="lbl">Abaikan baris sebelum tanggal</label><input type="date" id="kset-mulai" value="${_ke(S.mulai_tgl||'')}"></div>
-    <div class="fg"><label class="lbl">Rekonsiliasi lunas</label><select id="kset-mode"><option value="usulan" ${S.rekon_mode!=='catat'?'selected':''}>Usulan saja — tombol "Catat semua" nonaktif</option><option value="catat" ${S.rekon_mode==='catat'?'selected':''}>Aktif — "Catat semua" mencatat lunas di SIMS</option></select></div>
+    <div class="fg"><label class="lbl">Rekonsiliasi lunas</label><select id="kset-mode"><option value="usulan" ${S.rekon_mode!=='catat'?'selected':''}>Usulan saja — tombol "Catat semua" nonaktif</option><option value="catat" ${S.rekon_mode==='catat'?'selected':''}>Aktif — "Catat semua" mencatat lunas di SIMS</option></select>
+      <label style="display:flex;gap:6px;align-items:flex-start;font-size:12px;margin-top:6px"><input type="checkbox" id="kset-oto" ${S.rekon_otomatis?'checked':''}><span>Otomatis setelah verifikasi — begitu batch terverifikasi, invoice yang pasangannya jelas (tepat satu kandidat, ada aturan, nominal sama) langsung dicatat lunas, jadi item PO ikut lunas. Baris yang perlu dipilih masuk daftar <b>Transfer menunggu invoice</b>. Hanya jalan bila mode "Aktif".</span></label></div>
     <details style="margin-bottom:9px"><summary style="font-size:12px;cursor:pointer">Lanjutan: pemetaan kolom, kode bank, aturan penerima (JSON)</summary>
       <div class="fg" style="margin-top:8px"><label class="lbl">Pemetaan kolom (field → nama kolom di sheet)</label>${ta('kset-kolom',S.kolom)}</div>
       <div class="fg"><label class="lbl">Kode bank (OBU)</label>${ta('kset-bank',S.bank_codes)}</div>
@@ -542,7 +546,7 @@ async function kopraSimpanSetting(){
   try{
     n=Object.assign({},S,{gas_url:v('kset-url').trim(),gas_token:v('kset-token').trim(),tab:v('kset-tab').trim()||'Monitoring VA',
       rek_sumber:v('kset-rek').replace(/\D/g,''),biaya_obu:parseInt(v('kset-biaya'),10)||0,ref_prefix:v('kset-prefix').trim()||'SPPG',
-      remark_max:parseInt(v('kset-max'),10)||20,rekon_mode:v('kset-mode'),mulai_tgl:v('kset-mulai')||'',
+      remark_max:parseInt(v('kset-max'),10)||20,rekon_mode:v('kset-mode'),rekon_otomatis:document.getElementById('kset-oto').checked,mulai_tgl:v('kset-mulai')||'',
       kolom:js('kset-kolom','Pemetaan kolom'),bank_codes:js('kset-bank','Kode bank'),bank_ibu:js('kset-ibu','Bank IBU'),
       kategori_operasional:js('kset-ops','Kategori operasional'),rules:js('kset-rules','Aturan penerima')});
     if(n.gas_url&&!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(n.gas_url))throw new Error('URL harus berbentuk https://script.google.com/macros/s/…/exec');
@@ -775,7 +779,9 @@ async function kopraSimpanVerif(){
   try{await _kSimpanBatch({verif,status:_kNextStatus(b,KOPRA_STATUS.ver)},['verif_kopra','Verifikasi transfer Kopra','kopra',b.id,b.file,
     (V.mode==='file'?'file '+V.file:'manual')+' · '+b.n+' baris'+(verif.konfirmasi_nama&&verif.konfirmasi_nama.length?' · nama dikonfirmasi: '+verif.konfirmasi_nama.join(','):'')]);}
   catch(e){showToast('Gagal simpan: '+e.message,true);return;}
-  _kp.verif=null;showToast('Batch terverifikasi.');renderKopra();
+  _kp.verif=null;
+  const oto=await _kRekonOtomatis();
+  showToast('Batch terverifikasi.'+(oto?' '+oto.n+' invoice otomatis dicatat lunas'+(oto.nm?' · '+oto.nm+' perlu dipilih/menunggu invoice':'')+'.':''));renderKopra();
 }
 
 async function kopraTulisSheet(){
@@ -960,7 +966,7 @@ function _kSyncMenunggu(b){
   const lain=(_kp.doc.menunggu||[]).filter(m=>m.b!==b.id);
   const ini=((b.rekon&&b.rekon.hasil)||[]).filter(h=>h.hasil==='menunggu').map(h=>{
     const r=b.rows.find(x=>x.row===h.row)||{};
-    return{b:b.id,file:b.file,tgl:b.tgl,row:h.row,nama:h.nama||r.nama||'',ket:h.ket||r.ket||'',kategori:h.kategori||r.kategori||'',nominal:h.nominal};
+    return{b:b.id,file:b.file,tgl:b.tgl,row:h.row,nama:h.nama||r.nama||'',ket:h.ket||r.ket||'',kategori:h.kategori||r.kategori||'',nominal:h.nominal,catatan:h.catatan||''};
   });
   _kp.doc.menunggu=lain.concat(ini);
 }
@@ -971,25 +977,52 @@ async function kopraCatatSemua(){
   const R=_kp.rekon;const todo=R.items.filter(it=>it.pilih&&!it.sudah);
   if(!todo.length&&!R.items.some(it=>!it.sudah&&it.k.cara!=='ops'))return;
   if(!confirm(todo.length?`Catat ${todo.length} invoice sebagai lunas dengan tanggal ${_kFmtTgl(b.tgl)}? Baris pembelian lain ditandai "menunggu invoice".`:'Tandai baris pembelian tanpa invoice sebagai "menunggu invoice"?'))return;
+  const {n,nm}=await _kRekonJalankan(b,R.items,false);
+  showToast(n+' invoice dicatat lunas'+(nm?' · '+nm+' menunggu invoice':'')+'.');renderKopra();
+}
+// Alasan baris tidak dipilih otomatis — ditampilkan di hasil & daftar menunggu
+function _kAlasanLewat(it){
+  const k=it.k;const siap=k.cands.filter(c=>c.state==='siap');
+  if(!k.cands.length)return '';
+  if(k.perluKonfirmasi&&siap.length)return 'tanpa aturan penerima — pilih manual';
+  if(siap.length>1)return siap.length+' kandidat invoice — pilih manual';
+  if(!siap.length&&k.cands.some(c=>c.state==='beda'))return 'nominal invoice beda — pilih manual';
+  return '';
+}
+// Inti rekonsiliasi (dipakai "Catat semua" dan otomatis setelah verifikasi).
+// Mengubah data SIMS + menyimpan hasil ke batch b. Kembalikan {n,nm}.
+async function _kRekonJalankan(b,items,otomatis){
   _kp.sibuk=Date.now();
   const hasil=[];
-  for(const it of R.items){
+  for(const it of items){
     const r=it.r;const base={row:r.row,ket:r.ket,nama:r.nama,kategori:r.kategori,nominal:r.nominal};
     if(it.sudah){const c=it.k.cands.find(c=>c.state==='sudah');hasil.push(Object.assign(base,{inv:c.no,inv_id:c.id,po_id:c.po_id,cara:it.k.cara,hasil:'sudah'}));continue;}
     if(it.k.cara==='ops'){hasil.push(Object.assign(base,{cara:'ops',hasil:'operasional'}));continue;}
-    if(!it.pilih){hasil.push(Object.assign(base,{cara:it.k.cara,hasil:'menunggu'}));continue;}
+    if(!it.pilih){const al=otomatis?_kAlasanLewat(it):'';hasil.push(Object.assign(base,{cara:it.k.cara,hasil:'menunggu'},al?{catatan:al}:{}));continue;}
     // Cek ulang kondisi terkini (data bisa berubah sejak usulan dibuat)
     const k=_kKandidat(r,b.tgl);const c=k.cands.find(x=>x.id===it.pilih);
     if(!c||(c.state!=='siap'&&c.state!=='beda')){hasil.push(Object.assign(base,{inv:c?c.no:'',cara:k.cara,hasil:'menunggu',catatan:'gagal: '+(c?c.why:'invoice tidak ditemukan')}));continue;}
     hasil.push(_kCatatSatu(r,c,b.tgl));
   }
   const n=hasil.filter(h=>h.hasil==='dicatat').length,nm=hasil.filter(h=>h.hasil==='menunggu').length;
-  b.rekon={at:new Date().toISOString(),by:_currentUser?.email||'',hasil};
+  b.rekon=Object.assign({at:new Date().toISOString(),by:_currentUser?.email||'',hasil},otomatis?{otomatis:true}:{});
   _kSyncMenunggu(b);
   try{await _kSimpanBatch({rekon:b.rekon,status:_kNextStatus(b,_kStatusRekon(hasil))},
-    ['rekon_kopra','Rekonsiliasi lunas dari Kopra','kopra',b.id,b.file,n+' invoice dicatat lunas'+(nm?' · '+nm+' menunggu invoice':'')]);}
+    ['rekon_kopra','Rekonsiliasi lunas dari Kopra'+(otomatis?' (otomatis)':''),'kopra',b.id,b.file,n+' invoice dicatat lunas'+(nm?' · '+nm+' menunggu invoice':'')]);}
   catch(e){showToast('Lunas dicatat di SIMS, tapi gagal menyimpan hasil ke batch: '+e.message,true);}
-  _kp.rekon=null;_kp.sibuk=Date.now();showToast(n+' invoice dicatat lunas'+(nm?' · '+nm+' menunggu invoice':'')+'.');renderKopra();
+  _kp.rekon=null;_kp.sibuk=Date.now();
+  return{n,nm};
+}
+// Dipanggil setelah verifikasi tersimpan. Hanya baris yang dipilih otomatis
+// oleh _kBangunRekon (tepat satu kandidat siap, ada aturan) yang dicatat;
+// nominal beda / banyak kandidat / tanpa aturan → menunggu, pilih manual.
+async function _kRekonOtomatis(){
+  const b=_kp.batch;const S=_kSet();
+  if(!b||!b.verif||b.rekon||S.rekon_mode!=='catat'||!S.rekon_otomatis)return null;
+  _kBangunRekon();
+  const items=_kp.rekon.items;
+  if(!items.some(it=>!it.sudah&&it.k.cara!=='ops')){_kp.rekon=null;return null;}
+  return _kRekonJalankan(b,items,true);
 }
 
 // Catat satu baris yang menunggu (dari daftar menunggu, hasil batch, atau tawaran)
@@ -1042,7 +1075,7 @@ function _kHtmlMenunggu(){
     <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Transfer</th><th>Penerima</th><th>Keterangan</th><th style="text-align:right">Nominal</th><th>Invoice di SIMS</th><th></th></tr></thead><tbody>
     ${list.map(m=>{const k=_kKandidat(m,m.tgl);const ok=k.cands.filter(c=>c.state==='siap'||c.state==='beda');
       const sel=ok.length?`<select id="km-${_ke(m.b)}-${m.row}" style="font-size:12px;max-width:230px">${ok.map(c=>`<option value="${_ke(c.id)}">${_ke(c.label)}${c.state==='beda'?' — nominal beda':''}</option>`).join('')}</select>`:'<span style="font-size:11px;color:var(--t3)">belum ada</span>';
-      return `<tr><td style="white-space:nowrap">${_kFmtTgl(m.tgl)}<div style="font-size:10px;color:var(--t3)">baris ${m.row} · ${hari(m.tgl)} hari</div></td><td>${_ke(m.nama)}</td><td class="txt-cell" style="max-width:200px">${_ke(m.ket)}</td><td class="num-cell">${_kFmtNum(m.nominal)}</td><td>${sel}</td>
+      return `<tr><td style="white-space:nowrap">${_kFmtTgl(m.tgl)}<div style="font-size:10px;color:var(--t3)">baris ${m.row} · ${hari(m.tgl)} hari</div></td><td>${_ke(m.nama)}</td><td class="txt-cell" style="max-width:200px">${_ke(m.ket)}</td><td class="num-cell">${_kFmtNum(m.nominal)}</td><td>${sel}${m.catatan&&ok.length?`<div style="font-size:10px;color:var(--wt)">${_ke(m.catatan)}</div>`:''}</td>
         <td><div class="bg" style="flex-wrap:nowrap">${ok.length?`<button class="btn bxs bp" ${S.rekon_mode==='catat'?'':'disabled'} onclick="kopraCatatMenunggu('${_ke(m.b)}',${m.row},document.getElementById('km-${_ke(m.b)}-${m.row}').value)">Catat</button>`:''}<button class="btn bxs" onclick="kopraBukaBatch('${_ke(m.b)}')">Batch</button><button class="btn bxs" onclick="kopraAbaikanMenunggu('${_ke(m.b)}',${m.row})">Abaikan</button></div></td></tr>`;}).join('')}
     </tbody></table></div></div>`;
 }
@@ -1159,7 +1192,7 @@ function _kHtmlRekonHasil(rk){
   const poIds=[...new Set(rk.hasil.map(h=>h.po_id).filter(Boolean))];
   const belum=getInvV().filter(v=>poIds.includes(v.po_id)&&v.bayar_status!=='lunas');
   return `<div class="card"><div class="ct">6 · Rekonsiliasi lunas di SIMS</div>
-    <div style="font-size:12px;color:var(--t3);margin-bottom:6px">Dicatat ${_ke(_kWaktu(rk.at))} oleh ${_ke(rk.by||'')}</div>
+    <div style="font-size:12px;color:var(--t3);margin-bottom:6px">Dicatat ${_ke(_kWaktu(rk.at))} oleh ${_ke(rk.by||'')}${rk.otomatis?' — otomatis setelah verifikasi':''}</div>
     <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Baris</th><th>Sheet</th><th style="text-align:right">Nominal</th><th>SIMS</th><th>Cara</th><th>Hasil</th></tr></thead><tbody>
     ${rk.hasil.map(h=>`<tr><td>${h.row}</td><td class="txt-cell" style="max-width:220px">${_ke(h.ket)}</td><td class="num-cell">${_kFmtNum(h.nominal)}</td><td>${_ke(h.inv||'—')}</td><td style="font-size:11px">${h.cara==='terima'?'Rekam terima':h.cara==='pt'?'Pass-through':h.cara==='ops'?'Operasional':'—'}</td>
       <td style="font-size:11px;color:${h.hasil==='dicatat'?'var(--ac)':h.hasil==='menunggu'?'var(--wt)':/^gagal/.test(h.hasil)?'var(--dn)':'var(--t3)'}">${h.hasil==='menunggu'?'menunggu invoice':_ke(h.hasil)}${h.catatan?`<div style="color:var(--t3)">${_ke(h.catatan)}</div>`:''}</td></tr>`).join('')}

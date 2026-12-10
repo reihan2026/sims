@@ -23,7 +23,7 @@ const BGN_LABEL={spm_bb:'SPM Bahan Baku',spm_ops:'SPM Operasional',kuitansi:'Kui
 const BGN_KEL={bb:'bahan baku',ops:'operasional',ins:'Insentif Fasilitas'};
 const BGN_KEL_DOK={bb:'spm_bb',ops:'spm_ops',ins:'kuitansi'};
 const BGN_STATUS={tunggu:'Menunggu dokumen',acuan:'Menunggu data transfer',selisih:'Ada selisih',siap:'Siap disetujui',tolak:'Ditolak',ok:'Disetujui'};
-const BGN_DEFAULT={nama_ttd:'Reihan Putra Utama',tarif_insentif:2000,ttd_lebar:1.6,ttd_turun:0.35,ttd_naik_spm:1.6,dapur_emails:[],notify_url:'',notify_token:''};
+const BGN_DEFAULT={nama_ttd:'Reihan Putra Utama',tarif_insentif:2000,ttd_lebar:1.6,ttd_turun:0.35,ttd_naik_spm:0.5,dapur_emails:[],notify_url:'',notify_token:''};
 const BGN_CDN={
   pdfjs:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
   worker:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
@@ -858,7 +858,7 @@ async function bgnUploadTtd(file){
 
 // ----- Pasang tanda tangan (pdf-lib) -----
 // SPM BB & SPM OPS punya garis tanda tangan di atas nama; tanpa naik ekstra
-// gambar menimpa garis itu. ttd_naik_spm (× tinggi huruf) hanya untuk kedua
+// gambar menimpa garis itu. ttd_naik_spm (× tinggi huruf, default 0.5: tanda tangan tetap menyentuh garis & nama) hanya untuk kedua
 // SPM — Kuitansi & LPDH (tanpa garis) tetap pakai ttd_turun saja.
 const BGN_ADA_GARIS=['spm_bb','spm_ops'];
 async function _bPasangTtd(bytes,pos,ttd,S,jenis){

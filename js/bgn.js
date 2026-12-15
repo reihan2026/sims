@@ -630,15 +630,16 @@ function _bHtmlAksi(d,H,st){
   const ok=st===BGN_STATUS.ok;
   let h='<div class="card"><div class="ct">Persetujuan &amp; tanda tangan</div>';
   if(ok)h+=`<div style="font-size:13px;color:var(--ac);margin-bottom:8px">✓ Disetujui dan ditandatangani ${_be(d.approved.by)} — ${_be(_bWaktu(d.approved.at))}</div>
+    ${d.approved.selisih&&d.approved.selisih.n?`<div style="font-size:12px;color:var(--wt);margin:-4px 0 8px">⚠ Disetujui dengan ${d.approved.selisih.n} selisih — alasan: ${_be(d.approved.selisih.alasan||'')}</div>`:''}
     <button class="btn bp bsm" onclick="bgnUnduhSemua()">⬇ Unduh 4 dokumen bertanda tangan</button>`;
   else if(!lengkap)h+=`<div style="font-size:12px;color:var(--t3)">Menunggu ${BGN_JENIS.filter(j=>!docs[j]).map(j=>BGN_LABEL[j]).join(', ')}.</div>`;
   else if(H.tanpaAcuan)h+='<div style="font-size:12px;color:var(--t3)">Menunggu data transfer Kopra.</div>';
-  else if(H.x)h+=`<div style="font-size:12px;color:var(--dn)">Masih ada ${H.x} selisih ⛔ — dokumen belum bisa disetujui. Tim dapur memperbaiki lalu upload ulang.</div>`;
+  else if(H.x)h+=`<div style="font-size:12px;color:var(--dn)">Masih ada ${H.x} selisih ⛔ — ${owner?'periksa dulu; pemilik tetap bisa menandatangani dengan menuliskan alasan.':'tim dapur memperbaiki lalu upload ulang, atau pemilik menyetujui dengan alasan.'}</div>`;
   else h+=`<div style="font-size:12px;color:var(--t2)">Keempat dokumen cocok dengan transfer Kopra${H.w?' ('+H.w+' peringatan ⚠ — baca dulu)':''}. ${owner?'':'Menunggu persetujuan pemilik.'}</div>`;
   if(d.notif&&d.notif.sig===_bSig(d)&&!ok)h+=`<div style="font-size:11px;margin-top:4px;color:${d.notif.ok?'var(--t3)':'var(--wt)'}">${d.notif.ok?'✉ Email pemberitahuan ke pemilik terkirim '+_be(_bWaktu(d.notif.at)):'⚠ Email pemberitahuan gagal: '+_be(d.notif.err||'')+(owner?'':' — kabari pemilik lewat WhatsApp.')}</div>`;
   if(owner&&lengkap&&!ok){
     h+=`<div class="bg" style="margin-top:10px">
-      <button class="btn bp bsm" onclick="bgnSiapkanTtd(true)" ${_bg.busy?'disabled':''}>${H.x?'Pratinjau tanda tangan':'Setujui &amp; tanda tangani…'}</button>
+      <button class="btn bp bsm" onclick="bgnSiapkanTtd(true)" ${_bg.busy?'disabled':''}>${H.x?'Tinjau &amp; tanda tangani…':'Setujui &amp; tanda tangani…'}</button>
       ${d.tolak?'':`<button class="btn bsm" onclick="bgnTolak()">Tolak dengan catatan</button>`}</div>
       <div style="font-size:11px;color:var(--t3);margin-top:6px">Sebelum menandatangani, SIMS mengambil ulang transfer dari Kopra, memeriksa file belum berubah (sidik SHA-256), dan membaca ulang keempat PDF di perangkat ini.</div>`;
   }
@@ -910,10 +911,11 @@ function _bTampilPreview(){
   const P=_bg.preview;if(!P)return;
   let m=document.getElementById('bgn-modal');if(m)m.remove();
   m=document.createElement('div');m.id='bgn-modal';m.className='modal-bg open';
-  const boleh=!P.H.x;
+  const nx=P.H.x||0;
   m.innerHTML=`<div class="modal" style="max-width:860px"><div style="padding:14px 16px;border-bottom:1px solid var(--bd);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-      <div><b>${boleh?'Periksa posisi tanda tangan':'Pratinjau saja'}</b> — ${_bFmtTgl(P.tgl)}<div style="font-size:12px;color:${boleh?'var(--t3)':'var(--dn)'}">${boleh?'Cek ulang di perangkat ini: 0 selisih'+(P.H.w?', '+P.H.w+' peringatan':'')+'. Halaman bertanda tangan:':'Masih ada '+P.H.x+' selisih ⛔ setelah dicek ulang — tidak bisa disimpan.'}</div></div>
-      <div class="bg">${boleh?'<button class="btn bp bsm" id="bgn-btn-simpan" onclick="bgnSimpanTtd()">✓ Setujui &amp; simpan 4 dokumen</button>':''}<button class="btn bsm" onclick="bgnTutupPreview()">Tutup</button></div></div>
+      <div><b>Periksa posisi tanda tangan</b> — ${_bFmtTgl(P.tgl)}<div style="font-size:12px;color:${nx?'var(--dn)':'var(--t3)'}">${nx?'Masih ada '+nx+' selisih ⛔ setelah dicek ulang — tanda tangan akan dicatat beserta alasan.':'Cek ulang di perangkat ini: 0 selisih'+(P.H.w?', '+P.H.w+' peringatan':'')+'. Halaman bertanda tangan:'}</div></div>
+      <div class="bg">${nx?'<button class="btn bsm" id="bgn-btn-simpan" style="background:var(--dn);color:#fff;border-color:var(--dn)" onclick="bgnSimpanTtd()">Setujui walau ada '+nx+' selisih…</button>':'<button class="btn bp bsm" id="bgn-btn-simpan" onclick="bgnSimpanTtd()">✓ Setujui &amp; simpan 4 dokumen</button>'}<button class="btn bsm" onclick="bgnTutupPreview()">Tutup</button></div></div>
+    ${nx?`<div style="padding:10px 16px 0"><label style="font-size:12px;font-weight:600">Alasan menyetujui walau ada selisih (wajib, terlihat oleh tim dapur)</label><textarea id="bgn-alasan-selisih" rows="2" style="width:100%;margin-top:4px" placeholder="mis. selisih ongkir sudah dikonfirmasi, nominal di Kopra benar"></textarea></div>`:''}
     <div style="padding:12px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px">
       ${BGN_JENIS.map(j=>`<div><div style="font-size:12px;font-weight:600;margin-bottom:4px">${BGN_LABEL[j]} · hlm ${P.signed[j].pos.p}</div><div style="border:1px solid var(--bd)"><canvas id="bgn-cv-${j}"></canvas></div></div>`).join('')}
     </div></div>`;
@@ -922,8 +924,11 @@ function _bTampilPreview(){
 }
 function bgnTutupPreview(){_bg.preview=null;const m=document.getElementById('bgn-modal');if(m)m.remove();renderBgn();}
 async function bgnSimpanTtd(){
-  const P=_bg.preview;if(!P||P.H.x||!_bIsOwner())return;
-  const btn=document.getElementById('bgn-btn-simpan');if(btn){btn.disabled=true;btn.textContent='Menyimpan…';}
+  const P=_bg.preview;if(!P||!_bIsOwner())return;
+  const nx=P.H.x||0;
+  const elA=document.getElementById('bgn-alasan-selisih');const alasan=elA?elA.value.trim():'';
+  if(nx&&!alasan){showToast('Tulis alasan menyetujui walau ada '+nx+' selisih.',true);if(elA)elA.focus();return;}
+  const btn=document.getElementById('bgn-btn-simpan');const btnTxt=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='Menyimpan…';}
   try{
     const ref=_bRefHari(P.tgl);
     const cur=(await ref.get()).data();
@@ -938,14 +943,16 @@ async function bgnSimpanTtd(){
       _bFileCache[key]=P.signed[j].bytes;
     }
     const at=new Date().toISOString();
-    await ref.update({signed,approved:{by:_bEmail(),at,versi},tolak:null,status:BGN_STATUS.ok,nx:0,
-      histori:firebase.firestore.FieldValue.arrayUnion({t:at,by:_bEmail(),a:'setuju'})});
+    const approved={by:_bEmail(),at,versi};if(nx)approved.selisih={n:nx,alasan};
+    const hist={t:at,by:_bEmail(),a:nx?'setuju_selisih':'setuju'};if(nx)hist.c=alasan;
+    await ref.update({signed,approved,tolak:null,status:BGN_STATUS.ok,nx,
+      histori:firebase.firestore.FieldValue.arrayUnion(hist)});
     const A=P.acuan;
     addLog('bgn_setuju','Setujui & tanda tangani dokumen BGN','bgn',_bDocId(P.tgl),_bFmtTgl(P.tgl),
-      `BB ${_bRp(_bSum(A,'bb'))} · OPS ${_bRp(_bSum(A,'ops'))} · insentif ${_bRp(_bSum(A,'ins'))} · ${BGN_JENIS.map(j=>(cur.docs[j].parsed&&cur.docs[j].parsed.nomor)||BGN_LABEL[j]).join(', ')}`);
+      `BB ${_bRp(_bSum(A,'bb'))} · OPS ${_bRp(_bSum(A,'ops'))} · insentif ${_bRp(_bSum(A,'ins'))} · ${BGN_JENIS.map(j=>(cur.docs[j].parsed&&cur.docs[j].parsed.nomor)||BGN_LABEL[j]).join(', ')}${nx?' · '+nx+' selisih diterima: '+alasan:''}`);
     showToast('Disetujui — 4 dokumen bertanda tangan siap diunduh tim dapur.');
     bgnTutupPreview();
-  }catch(e){showToast('Gagal menyimpan: '+e.message,true);if(btn){btn.disabled=false;btn.textContent='✓ Setujui & simpan 4 dokumen';}}
+  }catch(e){showToast('Gagal menyimpan: '+e.message,true);if(btn){btn.disabled=false;btn.textContent=btnTxt;}}
 }
 async function bgnTolak(){
   if(!_bIsOwner())return;

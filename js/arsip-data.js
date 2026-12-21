@@ -44,6 +44,7 @@ function periodeLayakArsip(pos,invvs,invds,hariIni){
   (pos||[]).forEach(po=>{
     const periode=(po.date||'').substring(0,7);
     if(!periode||!(po.date<batas))return;
+    if(po.tahan_arsip)return; // baru dikembalikan dari arsip — tunggu "Izinkan diarsip lagi"
     if(!poTutupPenuh(po,invvs,invds))return;
     if(!per[periode])per[periode]={periode,pos:[],invvs:[],invds:[]};
     per[periode].pos.push(po);
@@ -359,6 +360,7 @@ async function showDetailArsip(periode,poId){
     <div style="padding:8px 11px;background:var(--ibg);border:1px solid var(--ib);border-radius:var(--r);font-size:12px;color:var(--it);margin-bottom:11px">
       <strong>${po.no}</strong> — ${po.dapur||''} · ${po.date||''} · ${(po.items||[]).length} item · <em>arsip, tidak bisa diedit</em>
     </div>
+    <div style="margin-bottom:11px"><button class="btn bsm bw" onclick="pratinjauKembalikan('${periode}','${po.id}')">↩ Kembalikan ke daftar aktif</button></div>
     <div class="ct">Item</div>
     <div style="overflow-x:auto;max-height:320px;overflow-y:auto"><table class="tbl"><thead><tr><th>Nama</th><th>Kat</th><th style="text-align:right">Qty</th><th>Sat</th><th style="text-align:right">Harga PO</th><th style="text-align:right">Harga vendor</th><th>Vendor</th></tr></thead><tbody>
       ${(po.items||[]).map(i=>`<tr><td>${i.nama||''}</td><td style="font-size:11px">${i.kat||''}</td><td class="num" style="text-align:right">${i.qty||0}</td><td style="font-size:11px">${i.satuan||''}</td><td class="num" style="text-align:right">${fmtF(i.harga_po||0)}</td><td class="num" style="text-align:right">${fmtF(i.harga_vendor||0)}</td><td style="font-size:11px">${i.vendor||''}</td></tr>`).join('')}
@@ -470,3 +472,123 @@ function cariDiArsip(srch,maks){
   return hits.sort((a,b)=>a._prio-b._prio).slice(0,maks);
 }
 function bukaArsipPO(periode,poId){openModal('modal-arsip-view');showDetailArsip(periode,poId);}
+
+// ===== KEMBALIKAN PO DARI ARSIP =====
+// Kebalikan jalankanArsip, per PO. Urutan wajib: tulis dokumen utama (PO +
+// invoice + ringkasan periode tanpa PO ini) → verifikasi → baru buang PO dari
+// dokumen arsip → verifikasi. Gagal di tengah hanya menyisakan duplikat di
+// dokumen arsip (laporan aman: arsip_ringkas sudah tanpa PO ini), dan menekan
+// tombol lagi menyelesaikannya (PO sudah ada di data hidup → langsung langkah 2).
+const KEMBALI_MAKS_KB=900;
+async function _arsipBacaServer(periode){
+  const snap=await db.collection('sims_arsip').doc(periode).get();
+  return snap.exists?snap.data():null;
+}
+async function pratinjauKembalikan(periode,poId){
+  const body=document.getElementById('arsip-view-body');
+  body.innerHTML='<div style="padding:20px;text-align:center;color:var(--t3);font-size:12px">Memeriksa arsip...</div>';
+  let d;
+  try{d=await _arsipBacaServer(periode);}catch(e){body.innerHTML='<div class="empty">Gagal membaca arsip: '+_arsipE(e.message)+'</div>';return;}
+  const po=(d?.po||[]).find(p=>p.id===poId);
+  if(!po){body.innerHTML='<div class="empty">PO tidak ditemukan di arsip '+periode+'</div>';return;}
+  const ivs=(d.invv||[]).filter(v=>v.po_id===poId),ids=(d.invd||[]).filter(x=>x.po_id===poId);
+  const tambah=_arsipKB({po:[po],invv:ivs,invd:ids});
+  const kini=_docSizeKB(),jadi=kini+tambah;
+  const sudahHidup=getPOs().some(p=>p.id===poId);
+  const sisa=(d.po||[]).length-1;
+  const lewat=!sudahHidup&&jadi>KEMBALI_MAKS_KB;
+  body.innerHTML=`
+    <button class="btn bxs" style="margin-bottom:10px" onclick="showDetailArsip('${periode}','${poId}')">← Batal</button>
+    <div class="ct">Kembalikan ${_arsipE(po.no)} ke daftar aktif</div>
+    ${sudahHidup?`<div style="padding:9px 11px;background:var(--wbg);border:1px solid var(--wb);border-radius:var(--r);font-size:12px;color:var(--wt);margin-bottom:10px">PO ini sudah ada di data aktif (pengembalian sebelumnya terhenti di tengah). Lanjutkan untuk membuangnya dari dokumen arsip.</div>`:''}
+    <div style="overflow-x:auto"><table class="tbl"><tbody>
+      <tr><td>Dipindah ke data aktif</td><td class="num" style="text-align:right">1 PO · ${ivs.length} invoice vendor · ${ids.length} invoice dapur</td></tr>
+      <tr><td>Ukuran dokumen utama</td><td class="num" style="text-align:right">${kini} KB → <strong style="color:${lewat?'var(--dn)':'var(--ac)'}">${sudahHidup?kini:jadi} KB</strong> (batas aman ${KEMBALI_MAKS_KB} KB)</td></tr>
+      <tr><td>Sisa di arsip ${periode}</td><td class="num" style="text-align:right">${sisa?sisa+' PO':'kosong — dokumen arsip dihapus'}</td></tr>
+    </tbody></table></div>
+    <div style="font-size:11px;color:var(--t3);margin:9px 0">Ringkasan periode ${periode} dihitung ulang dengan formula terbaru, jadi angka profit arsip periode ini bisa sedikit berubah. PO yang dikembalikan tidak akan masuk antrean arsip lagi sampai Anda klik "Izinkan diarsip lagi" di Detail PO.</div>
+    ${lewat?`<div style="padding:9px 11px;background:var(--dbg,#fef2f2);border:1px solid var(--dn);border-radius:var(--r);font-size:12px;color:var(--dn)">Dokumen utama akan melewati batas aman. Arsipkan PO lain dulu sebelum mengembalikan PO ini.</div>`:
+    `<button class="btn bsm bw" id="kembali-btn" onclick="kembalikanDariArsip('${periode}','${poId}')">↩ Kembalikan sekarang</button>`}`;
+}
+async function kembalikanDariArsip(periode,poId){
+  const last=localStorage.getItem('sims_last_backup');
+  const umur=last?(Date.now()-new Date(last))/86400000:999;
+  if(umur>1&&!confirm('Backup terakhir '+(last?Math.round(umur)+' hari lalu':'belum pernah')+'.\n\nSangat disarankan backup dulu sebelum memindahkan data finansial.\n\nTetap lanjut tanpa backup baru?'))return;
+  const btn=document.getElementById('kembali-btn');
+  if(btn){btn.disabled=true;btn.textContent='Mengembalikan...';}
+  const simpan={po:_cache.po,invv:_cache.invv,invd:_cache.invd,arsip_ringkas:_cache.arsip_ringkas,arsip_idx:_cache.arsip_idx};
+  let langkah1=false;
+  try{
+    await flushNow(); // perubahan lain yang tertunda jangan ikut tercampur
+    const d=await _arsipBacaServer(periode);
+    const po=(d?.po||[]).find(p=>p.id===poId);
+    if(!po)throw new Error('PO tidak ditemukan di arsip '+periode);
+    const ivs=(d.invv||[]).filter(v=>v.po_id===poId),ids=(d.invd||[]).filter(x=>x.po_id===poId);
+    const sisa={po:(d.po||[]).filter(p=>p.id!==poId),invv:(d.invv||[]).filter(v=>v.po_id!==poId),invd:(d.invd||[]).filter(x=>x.po_id!==poId)};
+
+    // Ringkasan & indeks periode tanpa PO ini
+    const ringkas={...getArsipRingkas()};
+    let idx=getArsipIdx().filter(a=>a.periode!==periode);
+    if(sisa.po.length){
+      ringkas[periode]=buildRingkasan(sisa.po,sisa.invv,sisa.invd);
+      const lama=getArsipIdx().find(a=>a.periode===periode)||{};
+      idx=[...idx,{...lama,periode,po_cnt:sisa.po.length,invv_cnt:sisa.invv.length,invd_cnt:sisa.invd.length,kb:_arsipKB({...sisa,periode})}];
+    }else delete ringkas[periode];
+
+    // Langkah 1 — dokumen utama (dilewati kalau PO sudah ada di data hidup)
+    if(!getPOs().some(p=>p.id===poId)){
+      const vAda=new Set(getInvV().map(v=>v.id)),dAda=new Set(getInvD().map(x=>x.id));
+      if(ivs.some(v=>vAda.has(v.id))||ids.some(x=>dAda.has(x.id)))throw new Error('Sebagian invoice PO ini sudah ada di data aktif — hentikan dan hubungi developer.');
+      if(getPOs().some(p=>p.no===po.no))throw new Error('Nomor '+po.no+' sudah dipakai PO aktif lain.');
+      const kb=_docSizeKB()+_arsipKB({po:[po],invv:ivs,invd:ids});
+      if(kb>KEMBALI_MAKS_KB)throw new Error('Dokumen utama akan menjadi '+kb+' KB (batas aman '+KEMBALI_MAKS_KB+' KB).');
+      const poBaru={...po,tahan_arsip:{tgl:today(),by:getUserProfile().nama||'',dari:periode}};
+      _cache.po=[...getPOs(),poBaru];
+      _cache.invv=[...getInvV(),...ivs];
+      _cache.invd=[...getInvD(),...ids];
+    }
+    _cache.arsip_ringkas=ringkas;_cache.arsip_idx=idx;
+    const payload={};
+    ['po','invv','invd','arsip_ringkas','arsip_idx'].forEach(k=>{payload[k]=stripUndefined(_cache[k]);});
+    _ignoreNextSnapshot=true;
+    await db.collection('sims').doc('data').set(payload,{merge:true});
+    const cek=(await db.collection('sims').doc('data').get()).data()||{};
+    const vS=new Set((cek.invv||[]).map(v=>v.id)),dS=new Set((cek.invd||[]).map(x=>x.id));
+    if(!(cek.po||[]).some(p=>p.id===poId)||!ivs.every(v=>vS.has(v.id))||!ids.every(x=>dS.has(x.id)))
+      throw new Error('Verifikasi dokumen utama gagal. Arsip tidak diubah.');
+    langkah1=true;
+
+    // Langkah 2 — buang dari dokumen arsip
+    const ref=db.collection('sims_arsip').doc(periode);
+    if(sisa.po.length){
+      await ref.set({...d,po:sisa.po,invv:sisa.invv,invd:sisa.invd});
+      const c2=await ref.get();const x=c2.data()||{};
+      if((x.po||[]).length!==sisa.po.length||(x.po||[]).some(p=>p.id===poId))throw new Error('Verifikasi dokumen arsip gagal.');
+    }else{
+      await ref.delete();
+      if((await ref.get()).exists)throw new Error('Dokumen arsip gagal dihapus.');
+    }
+    delete _arsipDocCache[periode];_arsipCariStatus='belum';
+    _rc.invalidate();_lookupCache.clear();
+    addLog('kembali_arsip','Kembalikan dari arsip','po',po.id,po.no,periode+' · '+ivs.length+' invV · '+ids.length+' invD');
+    closeModal('modal-arsip-view');
+    showToast(po.no+' dikembalikan ke daftar aktif');
+    renderArsipPeriode();renderDashboard();
+    showDetail(poId);
+  }catch(e){
+    console.error('Kembalikan arsip gagal:',e);
+    if(!langkah1)Object.assign(_cache,simpan);
+    _rc.invalidate();_lookupCache.clear();
+    showToast('Gagal mengembalikan: '+e.message+(langkah1?' — PO sudah aktif; klik Kembalikan lagi untuk menyelesaikan.':''),true);
+    if(btn){btn.disabled=false;btn.textContent='↩ Kembalikan sekarang';}
+  }
+}
+function izinkanArsipLagi(poId){
+  const po=getPOs().find(p=>p.id===poId);if(!po||!po.tahan_arsip)return;
+  if(!confirm('Izinkan '+po.no+' diarsipkan lagi?\n\nPO akan muncul di "Layak diarsipkan" kalau sudah tutup penuh dan lebih dari '+ARSIP_HARI+' hari.'))return;
+  delete po.tahan_arsip;
+  setPOs(getPOs());
+  addLog('izin_arsip','Izinkan diarsip lagi','po',po.id,po.no,'');
+  showToast(po.no+' boleh diarsip lagi');
+  showDetail(poId);
+}

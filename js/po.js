@@ -681,7 +681,8 @@ function showDetail(id){
 
   // Header
   document.getElementById('det-t').textContent=po.no+' — '+fmtDapurKode(po.dapur);
-  document.getElementById('det-s').innerHTML=po.date+' · '+t.total+' item'+(po.catatan?' · '+po.catatan:'')+' '+jenisBadge(po.jenis);
+  document.getElementById('det-s').innerHTML=po.date+' · '+t.total+' item'+(po.catatan?' · '+po.catatan:'')+' '+jenisBadge(po.jenis)+
+    (po.tahan_arsip?` <span class="tag tin" style="font-size:9px" title="Tidak masuk antrean arsip">↩ dari arsip ${po.tahan_arsip.tgl||''}</span> <button class="btn bxs" onclick="izinkanArsipLagi('${id}')">Izinkan diarsip lagi</button>`:'');
   document.getElementById('det-act').innerHTML=`
     <button class="btn bsm bp" onclick="openBuatPOV('${id}')">📤 PO ke Vendor</button>
     <button class="btn bsm bt" onclick="openNewInvV('${id}')">+ Invoice Vendor</button>

@@ -153,11 +153,138 @@ function buildRingkasan(pos,invvs,invds){
 function getArsipRingkas(){return _cache.arsip_ringkas||{};}
 function getArsipIdx(){return _cache.arsip_idx||[];}
 
-// Semua baris konsumsi dari seluruh periode terarsip.
+// ===== KONSUMSI ARSIP — dokumen terpisah sims/akons_{periode} =====
+// Sejak 2026-12-22 baris konsumsi bahan baku periode terarsip TIDAK lagi ikut
+// arsip_ringkas di dokumen utama (±100 KB untuk 8 bulan, tumbuh tiap bulan
+// diarsip, padahal hanya dipakai halaman Konsumsi). Disimpan di
+// sims/akons_{periode} = {periode, ver, rows, n, prev:{ver,rows}}, dan
+// arsip_ringkas[periode] cukup menyimpan kons_ver + kons_n.
+// Pembaca memakai rows yang ver-nya sama dengan kons_ver; kalau dokumen utama
+// belum sempat tertulis (gagal di tengah), kons_ver masih versi lama dan
+// prev yang dipakai — baris tidak pernah dobel atau hilang diam-diam.
+// Ringkasan lama yang masih membawa r.konsumsi tetap dibaca langsung sampai
+// dipindah lewat pindahKonsumsiArsip().
+const _akons={};
+let _akonsJanji=null;
+function _akonsRef(p){return db.collection('sims').doc('akons_'+p);}
+// Baris konsumsi satu periode; null = belum dimuat / tidak sinkron.
+function _akonsRows(p,r){
+  if(r.kons_ver){
+    const d=_akons[p];if(!d)return null;
+    if(d.ver===r.kons_ver)return d.rows||[];
+    if(d.prev&&d.prev.ver===r.kons_ver)return d.prev.rows||[];
+    return null;
+  }
+  return Array.isArray(r.konsumsi)?r.konsumsi:[];
+}
+// Semua baris konsumsi dari seluruh periode terarsip yang sudah tersedia.
 function arsipKonsumsiRows(){
   const out=[];
-  Object.values(getArsipRingkas()).forEach(r=>{(r.konsumsi||[]).forEach(x=>out.push(x));});
+  Object.entries(getArsipRingkas()).forEach(([p,r])=>{(_akonsRows(p,r)||[]).forEach(x=>out.push(x));});
   return out;
+}
+function arsipKonsumsiKurang(){
+  return Object.entries(getArsipRingkas()).filter(([p,r])=>_akonsRows(p,r)===null).map(([p])=>p).sort();
+}
+async function muatKonsumsiArsip(){
+  if(_akonsJanji)return _akonsJanji;
+  const butuh=arsipKonsumsiKurang();
+  if(!butuh.length)return;
+  _akonsJanji=Promise.all(butuh.map(async p=>{
+    const s=await _akonsRef(p).get();
+    _akons[p]=s.exists?s.data():{ver:null,rows:[]};
+  })).finally(()=>{_akonsJanji=null;});
+  return _akonsJanji;
+}
+// Tulis baris konsumsi `ringkas` ke sims/akons_{periode} (diverifikasi), lalu
+// kembalikan salinan ringkas tanpa konsumsi + kons_ver/kons_n untuk dokumen
+// utama. Panggil SEBELUM dokumen utama ditulis.
+async function _simpanKonsPeriode(periode,ringkas){
+  const rows=ringkas.konsumsi||[];
+  const ver=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const ref=_akonsRef(periode);
+  const lamaR=getArsipRingkas()[periode];
+  const doc={periode,ver,rows,n:rows.length,updated:new Date().toISOString()};
+  if(lamaR&&lamaR.kons_ver){
+    const s=await ref.get();const ld=s.exists?s.data():null;
+    const pr=!ld?null:ld.ver===lamaR.kons_ver?ld.rows:(ld.prev&&ld.prev.ver===lamaR.kons_ver?ld.prev.rows:null);
+    if(pr)doc.prev={ver:lamaR.kons_ver,rows:pr};
+  }
+  await ref.set(stripUndefined(doc));
+  const c=(await ref.get()).data()||{};
+  if(c.ver!==ver||(c.rows||[]).length!==rows.length)throw new Error('Verifikasi dokumen konsumsi arsip '+periode+' gagal. Tidak ada data yang dipindah.');
+  _akons[periode]=doc;
+  const r={...ringkas};delete r.konsumsi;
+  r.kons_ver=ver;r.kons_n=rows.length;
+  return r;
+}
+function _ringkasTanpaKons(r){const x={...r};delete x.konsumsi;return x;}
+
+// Migrasi sekali jalan: pindahkan r.konsumsi semua periode lama ke sims/akons_*.
+// Dokumen konsumsi ditulis + diverifikasi dulu, baru dokumen utama.
+function konsumsiArsipLamaKB(){
+  return _arsipKB(Object.values(getArsipRingkas()).filter(r=>Array.isArray(r.konsumsi)).map(r=>r.konsumsi));
+}
+async function pindahKonsumsiArsip(){
+  const lama=Object.entries(getArsipRingkas()).filter(([,r])=>Array.isArray(r.konsumsi));
+  if(!lama.length){showToast('Tidak ada konsumsi arsip yang perlu dipindah');return;}
+  const kb=konsumsiArsipLamaKB();
+  if(!confirm('Pindahkan data konsumsi '+lama.length+' periode arsip (±'+kb+' KB) ke dokumen terpisah?\n\nLaporan tidak berubah; data konsumsi arsip baru dimuat saat halaman Konsumsi dibuka.'))return;
+  const simpan=_cache.arsip_ringkas;
+  try{
+    await flushNow();
+    const baru={...getArsipRingkas()};
+    for(const [p,r] of lama)baru[p]=await _simpanKonsPeriode(p,r);
+    _cache.arsip_ringkas=baru;
+    _ignoreNextSnapshot=true;
+    await db.collection('sims').doc('data').set({arsip_ringkas:stripUndefined(baru)},{mergeFields:['arsip_ringkas']});
+    const cek=((await db.collection('sims').doc('data').get()).data()||{}).arsip_ringkas||{};
+    if(lama.some(([p])=>!cek[p]||cek[p].konsumsi||cek[p].kons_ver!==baru[p].kons_ver))throw new Error('Verifikasi dokumen utama gagal.');
+    addLog('pindah_kons_arsip','Pindahkan konsumsi arsip','sistem','','',lama.map(([p])=>p).join(', ')+' · ±'+kb+' KB');
+    _rc.invalidate();
+    showToast('Konsumsi arsip dipindah · hemat ±'+kb+' KB');
+    renderArsipPeriode();
+  }catch(e){
+    console.error('Pindah konsumsi arsip gagal:',e);
+    _cache.arsip_ringkas=simpan;
+    showToast('Gagal memindahkan: '+e.message,true);
+  }
+}
+
+// Cocokkan arsip_ringkas & arsip_idx dengan dokumen sims_arsip/* yang benar-
+// benar ada. Ringkasan tanpa dokumen arsip dibuang (kalau tidak, laporan
+// menghitung PO-nya dua kali); dokumen arsip yang hilang dari indeks
+// ditambahkan lagi. kering=true hanya melaporkan.
+async function rapikanArsip(kering){
+  await flushNow();
+  const R=getArsipRingkas(),I=getArsipIdx();
+  const periodes=[...new Set([...Object.keys(R),...I.map(a=>a.periode)])].sort();
+  const buang=[],tambahIdx=[],hasil=[];
+  for(const p of periodes){
+    const s=await db.collection('sims_arsip').doc(p).get();
+    if(!s.exists){buang.push(p);hasil.push([p,'tanpa dokumen arsip → dibuang']);continue;}
+    if(!I.some(a=>a.periode===p)){
+      const d=s.data();
+      tambahIdx.push({periode:p,po_cnt:(d.po||[]).length,invv_cnt:(d.invv||[]).length,invd_cnt:(d.invd||[]).length,kb:_arsipKB(d),arsip_at:(d.arsip_at||'').substring(0,10)});
+      hasil.push([p,'tidak ada di indeks → ditambahkan']);
+    }
+  }
+  if(kering||(!buang.length&&!tambahIdx.length))return hasil;
+  const ringkas={...R};buang.forEach(p=>delete ringkas[p]);
+  const idx=[...I.filter(a=>!buang.includes(a.periode)),...tambahIdx];
+  const simpan={arsip_ringkas:_cache.arsip_ringkas,arsip_idx:_cache.arsip_idx};
+  try{
+    _cache.arsip_ringkas=ringkas;_cache.arsip_idx=idx;
+    _ignoreNextSnapshot=true;
+    await db.collection('sims').doc('data').set({arsip_ringkas:stripUndefined(ringkas),arsip_idx:stripUndefined(idx)},{mergeFields:['arsip_ringkas','arsip_idx']});
+    const c=(await db.collection('sims').doc('data').get()).data()||{};
+    if(buang.some(p=>(c.arsip_ringkas||{})[p])||tambahIdx.some(t=>!(c.arsip_idx||[]).some(a=>a.periode===t.periode)))throw new Error('Verifikasi gagal');
+  }catch(e){Object.assign(_cache,simpan);throw e;}
+  buang.forEach(p=>{delete _akons[p];_akonsRef(p).delete().catch(()=>{});});
+  _rc.invalidate();
+  addLog('rapikan_arsip','Rapikan indeks arsip','sistem','','',hasil.map(h=>h[0]+': '+h[1]).join(' · '));
+  if(typeof renderArsipPeriode==='function')renderArsipPeriode();
+  return hasil;
 }
 
 // ===== PRATINJAU & EKSEKUSI ARSIP =====
@@ -181,6 +308,10 @@ function renderArsipPeriode(){
       </div>`).join('');
   }
 
+  const konsLama=Object.values(getArsipRingkas()).filter(r=>Array.isArray(r.konsumsi)).length;
+  if(konsLama)html+=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px dashed var(--bd);border-radius:var(--r);margin:6px 0">
+      <span style="font-size:11px;color:var(--t2)">Data konsumsi ${konsLama} periode arsip masih di dokumen utama (±${konsumsiArsipLamaKB()} KB).</span>
+      <button class="btn bxs" onclick="pindahKonsumsiArsip()">Pindahkan ke dokumen terpisah</button></div>`;
   const aturan=`<div style="font-size:11px;color:var(--t3);margin:8px 0 4px">PO layak diarsip kalau sudah tutup penuh (semua item diterima, semua invoice lunas) dan tanggal PO lebih dari ${ARSIP_HARI} hari lalu (sebelum ${arsipBatasTanggal()}). PO yang diarsip menjadi read-only.</div>`;
   html+=aturan;
   if(!grup.length){
@@ -191,7 +322,7 @@ function renderArsipPeriode(){
   html+='<div style="font-size:11px;color:var(--t3);margin:10px 0 5px">Layak diarsipkan</div>';
   html+=grup.map(g=>{
     const kb=_arsipKB({po:g.pos,invv:g.invvs,invd:g.invds});
-    const rk=_arsipKB(buildRingkasan(g.pos,g.invvs,g.invds));
+    const rk=_arsipKB(_ringkasTanpaKons(buildRingkasan(g.pos,g.invvs,g.invds)));
     return`<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 11px;border:1px solid var(--wb);background:var(--wbg);border-radius:var(--r);margin-bottom:6px;gap:8px;flex-wrap:wrap">
       <div>
         <strong style="font-size:13px">${g.periode}</strong>
@@ -209,7 +340,7 @@ async function pratinjauArsip(periode){
   const g=periodeLayakArsip(getPOs(),getInvV(),getInvD()).find(x=>x.periode===periode);
   if(!g){showToast('Periode tidak lagi layak diarsip',true);renderArsipPeriode();return;}
   const r=buildRingkasan(g.pos,g.invvs,g.invds);
-  const kb=_arsipKB({po:g.pos,invv:g.invvs,invd:g.invds}),rk=_arsipKB(r);
+  const kb=_arsipKB({po:g.pos,invv:g.invvs,invd:g.invds}),rk=_arsipKB(_ringkasTanpaKons(r));
   const daftarPO=g.pos.map(p=>`<li>${p.no} — ${p.dapur} · ${(p.items||[]).length} item</li>`).join('');
   document.getElementById('arsip-pv-periode').textContent=periode;
   // Cek apakah periode ini sudah pernah diarsipkan sebagian — supaya jelas
@@ -280,6 +411,8 @@ async function jalankanArsip(){
     const d=cek.data();
     if(!cek.exists||(d.po||[]).length!==gabPo.length||(d.invv||[]).length!==gabInvv.length||(d.invd||[]).length!==gabInvd.length)
       throw new Error('Verifikasi gagal — dokumen arsip tidak cocok. Tidak ada data yang dihapus.');
+    // Baris konsumsi ke sims/akons_{periode} — dokumen utama hanya menyimpan kons_ver.
+    const ringkasUtama=await _simpanKonsPeriode(periode,ringkas);
 
     const poIds=new Set(g.pos.map(p=>p.id));
     const vIds=new Set(g.invvs.map(v=>v.id));
@@ -287,7 +420,7 @@ async function jalankanArsip(){
     _cache.po=getPOs().filter(p=>!poIds.has(p.id));
     _cache.invv=getInvV().filter(v=>!vIds.has(v.id));
     _cache.invd=getInvD().filter(x=>!dIds.has(x.id));
-    _cache.arsip_ringkas={...getArsipRingkas(),[periode]:ringkas};
+    _cache.arsip_ringkas={...getArsipRingkas(),[periode]:ringkasUtama};
     _cache.arsip_idx=[...getArsipIdx().filter(a=>a.periode!==periode),
       {periode,po_cnt:gabPo.length,invv_cnt:gabInvv.length,invd_cnt:gabInvd.length,kb,arsip_at:today()}];
     _rc.invalidate();_lookupCache.clear();
@@ -530,7 +663,7 @@ async function kembalikanDariArsip(periode,poId){
     const ringkas={...getArsipRingkas()};
     let idx=getArsipIdx().filter(a=>a.periode!==periode);
     if(sisa.po.length){
-      ringkas[periode]=buildRingkasan(sisa.po,sisa.invv,sisa.invd);
+      ringkas[periode]=await _simpanKonsPeriode(periode,buildRingkasan(sisa.po,sisa.invv,sisa.invd));
       const lama=getArsipIdx().find(a=>a.periode===periode)||{};
       idx=[...idx,{...lama,periode,po_cnt:sisa.po.length,invv_cnt:sisa.invv.length,invd_cnt:sisa.invd.length,kb:_arsipKB({...sisa,periode})}];
     }else delete ringkas[periode];
@@ -551,7 +684,7 @@ async function kembalikanDariArsip(periode,poId){
     const payload={};
     ['po','invv','invd','arsip_ringkas','arsip_idx'].forEach(k=>{payload[k]=stripUndefined(_cache[k]);});
     _ignoreNextSnapshot=true;
-    await db.collection('sims').doc('data').set(payload,{merge:true});
+    await db.collection('sims').doc('data').set(payload,{mergeFields:Object.keys(payload)}); // lihat _flushSave
     const cek=(await db.collection('sims').doc('data').get()).data()||{};
     const vS=new Set((cek.invv||[]).map(v=>v.id)),dS=new Set((cek.invd||[]).map(x=>x.id));
     if(!(cek.po||[]).some(p=>p.id===poId)||!ivs.every(v=>vS.has(v.id))||!ids.every(x=>dS.has(x.id)))
@@ -568,6 +701,7 @@ async function kembalikanDariArsip(periode,poId){
       await ref.delete();
       if((await ref.get()).exists)throw new Error('Dokumen arsip gagal dihapus.');
     }
+    if(!sisa.po.length){delete _akons[periode];_akonsRef(periode).delete().catch(e=>console.warn('akons delete:',e));}
     delete _arsipDocCache[periode];_arsipCariStatus='belum';
     _rc.invalidate();_lookupCache.clear();
     addLog('kembali_arsip','Kembalikan dari arsip','po',po.id,po.no,periode+' · '+ivs.length+' invV · '+ids.length+' invD');

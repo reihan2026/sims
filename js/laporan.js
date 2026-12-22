@@ -580,7 +580,7 @@ function downloadLaporanExcel(){
 }
 
 // ===== KONSUMSI BAHAN BAKU =====
-let _kChartBar=null,_kChartKat=null,_kChartLine=null,_kChartVendor=null,_kMetrik='nilai';
+let _kChartBar=null,_kChartKat=null,_kChartLine=null,_kChartVendor=null,_kMetrik='nilai',_kArsipCoba='';
 
 function _getKonsumsiRows(fBulan,fDapur,fVendor,fKat,fSatuan){
   const rows=[];
@@ -673,6 +673,24 @@ function renderKonsumsi(){
   const fVendor=document.getElementById('k-vendor')?.value||'';
   const fKat=document.getElementById('k-kat')?.value||'';
   const fSatuan=m==='qty'?(satuanEl?.value||''):'';
+
+  // Konsumsi periode terarsip ada di sims/akons_* (lihat arsip-data.js) —
+  // dimuat sekali saat halaman ini dibuka, lalu render ulang.
+  const kurang=arsipKonsumsiKurang();
+  let stEl=document.getElementById('k-arsip-status');
+  const stBase='border-radius:var(--r);padding:8px 12px;font-size:11px;margin-bottom:11px;';
+  if(!stEl){stEl=document.createElement('div');stEl.id='k-arsip-status';stEl.style.display='none';const met=document.getElementById('k-met');met.parentNode.insertBefore(stEl,met);}
+  const kunci=kurang.join(',');
+  if(kurang.length&&_kArsipCoba!==kunci){
+    _kArsipCoba=kunci;
+    stEl.style.cssText=stBase+'display:block;background:var(--s2);color:var(--t2)';
+    stEl.textContent='Memuat data konsumsi periode terarsip ('+kurang.join(', ')+')…';
+    muatKonsumsiArsip().then(()=>{if(_currentPage==='konsumsi')renderKonsumsi();})
+      .catch(e=>{console.error('muatKonsumsiArsip:',e);if(_currentPage==='konsumsi')renderKonsumsi();});
+  }else if(kurang.length){
+    stEl.style.cssText=stBase+'display:block;background:var(--wbg);color:var(--wt);border:1px solid var(--wb)';
+    stEl.innerHTML='Data konsumsi arsip '+kurang.join(', ')+' gagal dimuat — angka periode itu belum termasuk. <button class="btn bxs" onclick="_kArsipCoba=\'\';renderKonsumsi()">Coba lagi</button>';
+  }else stEl.style.display='none';
 
   _initKonsumsiFilters();
   const rows=_getKonsumsiRows(fBulan,fDapur,fVendor,fKat,fSatuan);

@@ -276,7 +276,13 @@ async function _flushSave(){
   keysToSave.forEach(k=>{if(_cache[k]!==undefined)payload[k]=stripUndefined(_cache[k]);});
   try{
     _ignoreNextSnapshot=true; // our own write — skip the echo snapshot
-    await db.collection('sims').doc('data').set(payload,{merge:true});
+    // mergeFields, BUKAN merge:true. merge:true menggabungkan isi map secara
+    // dalam, jadi kunci yang dihapus di lokal (mis. arsip_ringkas['2026-11']
+    // setelah PO terakhirnya dikembalikan dari arsip) tidak pernah terhapus di
+    // server — insiden 2026-12-21: ringkasan PO 201126 tertinggal dan laporan
+    // menghitungnya dua kali. mergeFields menimpa tiap field tingkat atas yang
+    // ditulis secara utuh (sesuai _cache) dan tidak menyentuh field lain.
+    await db.collection('sims').doc('data').set(payload,{mergeFields:Object.keys(payload)});
     // _docSizeKB() mengecualikan file_* — lihat definisinya di atas. Riwayat:
     // indikator ini SEMPAT sengaja dibuat menghitung file_* (2026-08-28) karena
     // saat itu lampiran memang masih ikut tertulis ke dokumen ini dan
@@ -391,10 +397,26 @@ const loadFile=async(key)=>{
   catch(e){console.error('loadFile:',e);}
   return null;
 };
-function backupData(){
+async function backupData(){
   // log & arsip_* wajib ikut: tanpa log jejak audit hilang saat restore, tanpa
   // arsip_ringkas laporan periode terarsip jadi kosong setelah restore.
-  const data={po:getPOs(),invv:getInvV(),invd:getInvD(),pov:getPOVs(),rek:getReks(),vendor_saya:getVendorSaya(),master:getMaster(),log:_cache.log||[],arsip_ringkas:_cache.arsip_ringkas||{},arsip_idx:_cache.arsip_idx||[],periode:getPeriode(),users:_cache.users||{},ctr_invv:_cache.ctr_invv,ctr_invd:_cache.ctr_invd,ctr_pov:_cache.ctr_pov,exported:new Date().toISOString(),ver:'8'};
+  // Sejak 2026-12-22 konsumsi arsip (sims/akons_*) dan log lama (sims/log_*)
+  // ada di dokumen terpisah — ikut dibaca ke backup sebagai akons & log_lama.
+  const akons={},log_lama={};
+  try{
+    for(const p of Object.keys(_cache.arsip_ringkas||{})){
+      if(!(_cache.arsip_ringkas[p]||{}).kons_ver)continue;
+      const s=await db.collection('sims').doc('akons_'+p).get();if(s.exists)akons[p]=s.data();
+    }
+    const si=await db.collection('sims').doc('log_idx').get();
+    for(const b of ((si.exists&&si.data().bulan)||[])){
+      const s=await db.collection('sims').doc('log_'+b).get();if(s.exists)log_lama[b]=s.data().entries||[];
+    }
+  }catch(e){
+    console.error('backup dokumen tambahan:',e);
+    if(!confirm('Konsumsi arsip / log lama gagal dibaca ('+e.message+').\n\nTetap download backup tanpa keduanya?'))return;
+  }
+  const data={akons,log_lama,po:getPOs(),invv:getInvV(),invd:getInvD(),pov:getPOVs(),rek:getReks(),vendor_saya:getVendorSaya(),master:getMaster(),log:_cache.log||[],arsip_ringkas:_cache.arsip_ringkas||{},arsip_idx:_cache.arsip_idx||[],periode:getPeriode(),users:_cache.users||{},ctr_invv:_cache.ctr_invv,ctr_invd:_cache.ctr_invd,ctr_pov:_cache.ctr_pov,exported:new Date().toISOString(),ver:'8'};
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='SIMS-backup-'+today()+'.json';a.click();localStorage.setItem('sims_last_backup',new Date().toISOString());showToast('Backup berhasil didownload!');
 }
@@ -403,9 +425,19 @@ function restoreData(){
   input.onchange=e=>{const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=ev=>{
     try{const data=JSON.parse(ev.target.result);if(!data.po||!data.invv)throw new Error('Format tidak valid');
       if(!confirm(`Restore dari backup ${data.exported?.split('T')[0]||'?'}?\n\nSEMUA DATA SAAT INI AKAN DIGANTIKAN.`))return;
-      ['po','invv','invd','pov','rek','vendor_saya','master','log','arsip_ringkas','arsip_idx','periode','users','ctr_invv','ctr_invd','ctr_pov'].forEach(k=>{if(data[k]!==undefined)_cache[k]=data[k];});
-      addLog('restore_backup','Restore backup','sistem','','',data.exported||'unknown');
-      saveData();showToast('Restore berhasil! Memuat ulang...');setTimeout(()=>location.reload(),1200);
+      (async()=>{
+        // Dokumen terpisah dulu — kons_ver di arsip_ringkas merujuk ke sana.
+        const FV=firebase.firestore.FieldValue;
+        for(const [p,d] of Object.entries(data.akons||{}))await db.collection('sims').doc('akons_'+p).set(d);
+        for(const [b,arr] of Object.entries(data.log_lama||{})){
+          if(!arr.length)continue;
+          await db.collection('sims').doc('log_'+b).set({bulan:b,entries:FV.arrayUnion(...arr)},{merge:true});
+          await db.collection('sims').doc('log_idx').set({bulan:FV.arrayUnion(b)},{merge:true});
+        }
+        ['po','invv','invd','pov','rek','vendor_saya','master','log','arsip_ringkas','arsip_idx','periode','users','ctr_invv','ctr_invd','ctr_pov'].forEach(k=>{if(data[k]!==undefined)_cache[k]=data[k];});
+        addLog('restore_backup','Restore backup','sistem','','',data.exported||'unknown');
+        saveData();showToast('Restore berhasil! Memuat ulang...');setTimeout(()=>location.reload(),1200);
+      })().catch(err=>showToast('Gagal restore: '+err.message,true));
     }catch(err){showToast('Gagal restore: '+err.message,true);}
   };r.readAsText(file);};input.click();
 }

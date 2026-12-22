@@ -242,12 +242,64 @@ function syncPTInvDTotals(){
 }
 
 // ===== ACTIVITY LOG =====
-// Diukur dari data nyata: ~12 entri/hari, tapi sangat timpang (0–49 sehari).
-// 250 menutup ~3 minggu sehingga dua minggu padat pun aman, dengan biaya ~79 KB
-// (~315 byte/entri sejak log menyimpan email & uid akun).
-const MAX_LOG=250;
+// Diukur dari data nyata: ~12 entri/hari, tapi sangat timpang (0–49 sehari),
+// ~340 byte/entri. Sampai 2026-12-22 dokumen utama menyimpan 250 entri (±86 KB)
+// dan entri ke-251 dibuang. Sekarang dokumen utama hanya menyimpan MAX_LOG
+// entri terbaru (+ paling banyak LOG_BATCH sebelum dipindah); sisanya
+// dipindah ke sims/log_{YYYY-MM} (field entries, arrayUnion — aman dobel) dan
+// bulannya dicatat di sims/log_idx. Entri baru dibuang dari dokumen utama
+// SETELAH terverifikasi ada di dokumen bulanan. Kalau pemindahan terus gagal,
+// LOG_DARURAT mencegah dokumen utama membengkak (perilaku lama: buang).
+const MAX_LOG=50,LOG_BATCH=25,LOG_DARURAT=300;
 function getLog(){return ST.g('log',[]);}
 function setLog(d){ST.s('log',d);}
+function _logRef(b){return db.collection('sims').doc('log_'+b);}
+const _logLama={};   // bulan → entri yang sudah dimuat untuk tampilan
+let _logIdx=null,_logPindahJalan=false,_logMuat=false;
+async function pindahLogLama(){
+  if(_logPindahJalan||!_dataLoaded||!_currentUser)return;
+  const logs=getLog();if(logs.length<=MAX_LOG)return;
+  _logPindahJalan=true;
+  try{
+    const lebih=logs.slice(MAX_LOG).map(l=>stripUndefined(l));
+    const perBulan={};
+    lebih.forEach(l=>{const b=(l.tgl||'').substring(0,7)||'lain';(perBulan[b]=perBulan[b]||[]).push(l);});
+    const FV=firebase.firestore.FieldValue;
+    for(const [b,arr] of Object.entries(perBulan))
+      await _logRef(b).set({bulan:b,entries:FV.arrayUnion(...arr)},{merge:true});
+    await db.collection('sims').doc('log_idx').set({bulan:FV.arrayUnion(...Object.keys(perBulan))},{merge:true});
+    for(const [b,arr] of Object.entries(perBulan)){
+      const d=(await _logRef(b).get()).data()||{};
+      const ids=new Set((d.entries||[]).map(x=>x.id));
+      if(!arr.every(x=>ids.has(x.id)))throw new Error('verifikasi log_'+b+' gagal');
+    }
+    const pindah=new Set(lebih.map(l=>l.id));
+    setLog(getLog().filter(l=>!pindah.has(l.id)));
+    Object.entries(perBulan).forEach(([b,arr])=>{if(_logLama[b])_logLama[b]=[..._logLama[b],...arr];});
+    if(_logIdx)_logIdx=[...new Set([..._logIdx,...Object.keys(perBulan)])].sort().reverse();
+  }catch(e){
+    console.warn('[SIMS] Pindah log lama gagal — dicoba lagi di log berikutnya:',e);
+    const L=getLog();if(L.length>LOG_DARURAT){L.splice(LOG_DARURAT);setLog(L);}
+  }finally{_logPindahJalan=false;}
+}
+// Log dokumen utama + bulan lama yang sudah dimuat, terbaru dulu, tanpa dobel.
+function _logGabung(){
+  const seen=new Set(),out=[];
+  [getLog(),...Object.values(_logLama)].forEach(arr=>arr.forEach(l=>{if(!seen.has(l.id)){seen.add(l.id);out.push(l);}}));
+  return out.sort((a,b)=>((b.tgl||'')+(b.time||'')).localeCompare((a.tgl||'')+(a.time||'')));
+}
+function _fmtBulanLog(b){const [y,m]=b.split('-');return(['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'][parseInt(m)-1]||b)+' '+(y||'');}
+function _logBulanBerikut(){return _logIdx?_logIdx.find(b=>!_logLama[b]):undefined;}
+async function muatLogLama(){
+  if(_logMuat)return;_logMuat=true;
+  try{
+    if(!_logIdx){const s=await db.collection('sims').doc('log_idx').get();_logIdx=((s.exists&&s.data().bulan)||[]).slice().sort().reverse();}
+    const b=_logBulanBerikut();
+    if(b){const s=await _logRef(b).get();_logLama[b]=(s.exists&&s.data().entries)||[];}
+    else showToast('Tidak ada log lama lagi');
+  }catch(e){showToast('Gagal memuat log lama: '+e.message,true);}
+  _logMuat=false;_logShowAll=true;renderLog();
+}
 // Profil PER AKUN, dikunci ke uid Firebase. Sebelumnya `_cache.user` adalah satu
 // field bersama di dokumen tunggal: siapa pun yang terakhir mengisi profil akan
 // menjadi nama pencatat untuk SEMUA orang, sehingga log salah atribusi.
@@ -339,8 +391,9 @@ function addLog(action,label,refType,refId,refNo,detail){
   };
   const logs=getLog();
   logs.unshift(entry);// newest first
-  if(logs.length>MAX_LOG)logs.splice(MAX_LOG);
+  if(logs.length>LOG_DARURAT)logs.splice(LOG_DARURAT);
   setLog(logs);
+  if(logs.length>MAX_LOG+LOG_BATCH)setTimeout(pindahLogLama,1500);
 }
 
 function saveUserProfile(){
@@ -356,7 +409,7 @@ function saveUserProfile(){
 }
 
 function renderLog(){
-  const logs=getLog();
+  const logs=_logGabung();
   const fUser=document.getElementById('log-f-user')?.value||'';
   const fAction=document.getElementById('log-f-action')?.value||'';
   const fTgl=document.getElementById('log-f-tgl')?.value||'';
@@ -383,7 +436,7 @@ function renderLog(){
 
   const el=document.getElementById('log-list');
   if(!el)return;
-  if(!filtered.length){el.innerHTML='<div class="empty">Belum ada aktivitas tercatat</div>';return;}
+  if(!filtered.length){el.innerHTML='<div class="empty">Belum ada aktivitas tercatat</div>'+((_logIdx===null||_logBulanBerikut())?'<div style="text-align:center;padding:6px 0"><button class="btn bsm" onclick="muatLogLama()">Muat log lebih lama</button></div>':'');return;}
 
   const LOG_PREVIEW=10;
   const hasFilter=fUser||fAction||fTgl;
@@ -409,9 +462,11 @@ function renderLog(){
         </div>`).join('')}
     </div>`).join('');
 
+  const lagi=_logIdx===null||_logBulanBerikut();
+  const tblLama=(_logShowAll||hasFilter)&&lagi?` <button class="btn bsm" onclick="muatLogLama()">${_logMuat?'Memuat…':'Muat log lebih lama'+(_logBulanBerikut()?' ('+_fmtBulanLog(_logBulanBerikut())+')':'')}</button>`:'';
   const footer=hidden>0
     ?`<div style="text-align:center;padding:10px 0"><button class="btn bsm" onclick="_logShowAll=true;renderLog()">Lihat semua (${filtered.length} log)</button></div>`
-    :_logShowAll?`<div style="text-align:center;padding:10px 0"><button class="btn bsm" onclick="_logShowAll=false;renderLog()">Sembunyikan</button></div>`:'';
+    :(_logShowAll||tblLama)?`<div style="text-align:center;padding:10px 0">${_logShowAll?'<button class="btn bsm" onclick="_logShowAll=false;renderLog()">Sembunyikan</button>':''}${tblLama}</div>`:'';
 
   el.innerHTML=rows+footer;
 }
@@ -637,7 +692,7 @@ function _akunTerdeteksi(){
   Object.entries(_cache.users||{}).forEach(([uid,u])=>{
     akun[uid]={uid,email:u.email||'',nama:u.nama||'',initial:u.initial||'',jml:0,terakhir:''};
   });
-  (getLog()||[]).forEach(l=>{
+  _logGabung().forEach(l=>{
     if(!l.uid)return;
     if(!akun[l.uid])akun[l.uid]={uid:l.uid,email:l.email||'',nama:'',initial:'',jml:0,terakhir:''};
     const a=akun[l.uid];

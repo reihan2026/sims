@@ -1,0 +1,2 @@
+Batasi persetujuan dokumen BGN sesuai peran
+Periksa generator rules dan seluruh aksi BGN. Buat rules berversi dan tes emulator menggunakan data sintetis untuk tim dapur, tim SIMS, dan pemilik. Pertahankan unggah empat dokumen dan unduh hasil untuk dapur. Batasi persetujuan, histori persetujuan dan hasil bertanda tangan kepada pemilik. Verifikasi alur selisih dengan alasan wajib. Laporkan bukti pengujian dan langkah rilis/rollback. Status rules produksi harus dilaporkan belum terverifikasi bila tidak tersedia. Deployment rules produksi di luar cakupan brief.

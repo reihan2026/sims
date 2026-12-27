@@ -1,0 +1,9 @@
+{
+  "name": "sims-backup",
+  "private": true,
+  "description": "Backup terlindungi SIMS (tidak ikut dimuat aplikasi)",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "firebase-admin": "^12.0.0"
+  }
+}

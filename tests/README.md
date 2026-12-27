@@ -20,6 +20,10 @@ verifikasi. Uji cetak menjalankan `printInvDFormal` asli atas hasil restore
 tanpa logo) dan memeriksa HTML untuk jendela cetak dan PDF. Pembuatan berkas PDF oleh
 html2canvas/jsPDF dan dialog cetak browser tidak termasuk.
 
+Backup versi 9 (arsip, lampiran, Kopra, BGN), penyaringan rahasia, pemulihannya, dan
+alat `tools/backup` diuji dengan `node --test tests/cadangan.test.js`. Cakupan dan
+prosedurnya di `docs/backup-pemulihan.md`.
+
 Interaksi restore dengan transaksi pembayaran (menunggu yang berjalan, menolak
 yang baru dan mengantre, `_dasar` setelah gagal, tab lain setelah sukses) diuji
 dengan dua klien di `node --test tests/pembayaran/pembayaran.test.js`.
@@ -56,7 +60,7 @@ Pakai profil sementara, jangan profil harian:
 
 Ganti `--screenshot=...` dengan `--dump-dom` untuk mendapat tabel hasil sebagai teks.
 
-Bukti lengkap = `LULUS 36/36` (18 tahap × 2 layar). Catat hasil, tanggal, versi
+Bukti lengkap = `LULUS 40/40` (20 tahap × 2 layar). Catat hasil, tanggal, versi
 Chrome, dan commit di `docs/restore-validation.md`. Selama belum dijalankan,
 tampilan belum boleh disebut terverifikasi.
 
@@ -69,6 +73,7 @@ restore.
 | --- | --- |
 | `?skenario=sukses` | Tanggal, tabel jumlah data, cakupan, tombol "Ganti data dengan backup ini" dan "Batal" |
 | `?skenario=sukses&jalan=1` | Kotak hijau terverifikasi, lalu "RELOAD dipanggil" |
+| `?skenario=versi9` | Baris Arsip PO, Lampiran & PDF, Kopra, BGN, dan daftar yang tidak termasuk |
 | `?skenario=lama` | Peringatan tanpa versi, bidang "data sekarang dipertahankan" |
 | `?skenario=rusak` | Pesan JSON rusak, tanpa tombol restore |
 | `?skenario=relasi` | Invoice yang merujuk PO hilang, tanpa tombol restore |

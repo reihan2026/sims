@@ -2,4 +2,7 @@
 # Dokumen & fixture berisi data rekening/nama asli — jangan di-commit (repo publik)
 private/
 node_modules/
+SIMS-backup-*.json
+*.simsbk
+*.simsbk.sementara
 firestore-debug.log

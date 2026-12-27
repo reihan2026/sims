@@ -27,6 +27,7 @@ let _currentUser={uid:'uji',email:'penguji@example.test'};
 <script src="../js/gabung.js"></script>
 <script src="../js/data.js"></script>
 <script src="../js/misc.js"></script>
+<script src="../js/cadangan.js"></script>
 <script src="../js/restore.js"></script>
 <script>
 const lengkap=()=>JSON.stringify(backupSintetis());
@@ -37,6 +38,7 @@ const ubahan=f=>()=>{const b=backupSintetis();f(b);return JSON.stringify(b);};
 // gagal     : pesan setelah percobaan pertama; terkunci = simpan tetap ditahan
 const SKENARIO={
   sukses:{nama:'Backup lengkap',isi:lengkap,ringkas:[/Januari 2026/,/v8/,/PO aktif/,/Tidak termasuk dalam backup/]},
+  versi9:{nama:'Backup versi 9',isi:()=>JSON.stringify(backupVersi9Sintetis()),ringkas:[/v9/,/Arsip PO/,/Lampiran & PDF/,/Gambar tanda tangan pemilik/]},
   lama:{nama:'Backup lama',isi:()=>JSON.stringify(backupLamaSintetis()),ringkas:[/tanpa nomor versi/,/data sekarang dipertahankan/]},
   rusak:{nama:'JSON rusak',isi:()=>'{"po":[',tolak:[/JSON rusak/,/Tidak ada data yang diubah/]},
   relasi:{nama:'Relasi putus',isi:ubahan(b=>{b.invv[0].po_id='HILANG';}),tolak:[/merujuk PO yang tidak ada/]},

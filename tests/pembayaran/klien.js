@@ -3,7 +3,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const TIRUAN=require('./tiruan-db.js');
 const JS=path.join(__dirname,'../../js');
-const BERKAS=['gabung','data','utils','master','po','invoice-vendor','invoice-dapur','cashflow','misc','restore','kopra'];
+const BERKAS=['gabung','data','utils','master','po','invoice-vendor','invoice-dapur','cashflow','misc','cadangan','restore','kopra'];
 
 function elemen(){
   const kelas=new Set();

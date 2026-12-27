@@ -368,6 +368,14 @@ async function pratinjauArsip(periode){
   openModal('modal-arsip-pv');
 }
 
+// PO yang masih aktif tidak dianggap terarsip. Salinannya bisa tertinggal di
+// dokumen arsip setelah pengembalian yang terhenti, atau setelah restore backup
+// yang dibuat sebelum PO itu diarsipkan; tanpa ini PO-nya terhitung dua kali.
+function _arsipTanpaAktif(d,pos){
+  const aktif=new Set(pos.map(p=>p.id));
+  return{po:(d.po||[]).filter(p=>!aktif.has(p.id)),invv:(d.invv||[]).filter(v=>!aktif.has(v.po_id)),invd:(d.invd||[]).filter(x=>!aktif.has(x.po_id))};
+}
+
 // Urutan wajib: tulis → baca ulang untuk verifikasi → baru hapus dari _cache.
 async function jalankanArsip(){
   const periode=document.getElementById('arsip-pv-id').value;
@@ -386,7 +394,7 @@ async function jalankanArsip(){
     // insiden nyata: arsip 2026-04 kedua menghapus PO yang sudah diarsipkan
     // duluan karena tidak pernah membaca isi lama sebelum menulis.
     const existingSnap=await db.collection('sims_arsip').doc(periode).get();
-    const existing=existingSnap.exists?existingSnap.data():{po:[],invv:[],invd:[]};
+    const existing=_arsipTanpaAktif(existingSnap.exists?existingSnap.data():{},getPOs());
     const gabPo=[...(existing.po||[]),...g.pos];
     const gabInvv=[...(existing.invv||[]),...g.invvs];
     const gabInvd=[...(existing.invd||[]),...g.invds];
@@ -396,6 +404,7 @@ async function jalankanArsip(){
     const kb=_arsipKB(payload);
     if(kb>ARSIP_DOC_MAKS_KB)throw new Error('Dokumen arsip '+periode+' akan menjadi '+kb+' KB (batas aman '+ARSIP_DOC_MAKS_KB+' KB). Tidak ada data yang dipindah — hubungi developer.');
 
+    _cekRestore(); // restore menulis dokumen sims_arsip yang sama
     await db.collection('sims_arsip').doc(periode).set(payload);
     // Verifikasi terhadap total GABUNGAN (lama + baru) — verifikasi lama
     // cuma mengecek batch baru, jadi tidak akan pernah ketahuan kalau isi
@@ -680,6 +689,7 @@ async function kembalikanDariArsip(periode,poId){
     langkah1=true;
 
     // Langkah 2 — buang dari dokumen arsip
+    _cekRestore();
     const ref=db.collection('sims_arsip').doc(periode);
     if(sisa.po.length){
       await ref.set({...d,po:sisa.po,invv:sisa.invv,invd:sisa.invd});

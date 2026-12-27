@@ -219,7 +219,7 @@ if(typeof module!=='undefined')module.exports={_kNum,_kNormNama,_kAutoRemark,_kT
 let _kp={doc:null,loading:false,err:'',sheet:null,sheetAt:null,showDone:false,sel:null,batch:null,verif:null,rekon:null,showSet:false,sheetErr:null};
 
 // Penjaga untuk setiap aksi yang menulis (lihat _dataLoaded di js/data.js)
-function _kSiap(){if(typeof _dataLoaded!=='undefined'&&!_dataLoaded){showToast('Data SIMS belum selesai dimuat — tunggu sebentar.',true);return false;}return true;}
+function _kSiap(){if(typeof _restoreLock!=='undefined'&&_restoreLock){showToast('Restore sedang berjalan — tunggu sampai selesai.',true);return false;}if(typeof _dataLoaded!=='undefined'&&!_dataLoaded){showToast('Data SIMS belum selesai dimuat — tunggu sebentar.',true);return false;}return true;}
 function _kSet(){
   const s=Object.assign({},KOPRA_DEFAULT_SETTINGS,(_kp.doc&&_kp.doc.settings)||{});
   s.kolom=Object.assign({},KOPRA_DEFAULT_SETTINGS.kolom,s.kolom||{});
@@ -232,7 +232,7 @@ async function _kLoadDoc(){
   if(!_kp.doc.batches_idx)_kp.doc.batches_idx=[];
   if(!_kp.doc.remarks)_kp.doc.remarks=[];
 }
-async function _kSaveDoc(){await db.collection('sims').doc('kopra').set(_kp.doc);}
+async function _kSaveDoc(){if(typeof _cekRestore==='function')_cekRestore();await db.collection('sims').doc('kopra').set(_kp.doc);}
 function _kIsOwner(){return !!(_kp.doc&&_kp.doc.owner_uid&&_currentUser&&_kp.doc.owner_uid===_currentUser.uid);}
 
 async function _kGas(payload){
@@ -592,6 +592,7 @@ async function kopraBukaBatch(id){
 }
 function kopraTutupBatch(){_kp.batch=null;_kp.verif=null;_kp.rekon=null;_kp.sheetErr=null;_kp.koreksi=null;renderKopra();}
 async function _kSimpanBatch(patch,logArgs){
+  if(typeof _cekRestore==='function')_cekRestore();
   const b=_kp.batch;Object.assign(b,patch);
   b.histori=(b.histori||[]).concat([{t:new Date().toISOString(),by:_currentUser?.email||'',s:b.status}]);
   const ix=_kp.doc.batches_idx.find(x=>x.id===b.id);if(ix)ix.status=b.status;

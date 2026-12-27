@@ -23,3 +23,6 @@ Sesi yang menulis perbaikan ini hanya punya alat baca/tulis berkas, tanpa termin
 | Render semua skenario, 1280×800 dan 390×844 | `tests/restore-ui.html?bukti=1` (cara: `tests/README.md`) | belum dijalankan; harapan `LULUS 36/36` |
 
 Setelah dijalankan, ganti kolom hasil dengan keluaran sebenarnya beserta tanggal, versi Chrome, dan commit.
+
+## Pemeriksaan ulang commit 5ec3450
+Koordinator 27/12/2026 20.32 WIB, Chrome 159.0.0.0 browser nyata: reload tests/restore-ui.html?bukti=1 menghasilkan heading LULUS 36/36 pada 20.32.05 WIB (desktop dan ponsel termasuk tipe rusak). node --test tests/restore.test.js menghasilkan 75 lulus, 0 gagal. Seluruh data sintetis dengan database palsu, bukan server produksi.

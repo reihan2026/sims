@@ -11,6 +11,8 @@ const inv=(db,id)=>server(db).invv.find(v=>v.id===id);
 const logBayar=db=>server(db).log.filter(l=>l.action==='bayar_invv');
 const total=iv=>iv.payments.reduce((s,p)=>s+p.jumlah,0);
 const rupiah=n=>'Rp '+n.toLocaleString('id-ID');
+// fmtF memakai spasi tak-putus (U+00A0); hanya jenis spasinya yang disamakan
+const spasi=s=>s.replace(/[\u00a0\u202f]/g,' ');
 
 // Halaman Cashflow & Rekening asli, dirender dari _cache klien
 function cocokHalaman(k,{utang,bayar}){
@@ -19,7 +21,7 @@ function cocokHalaman(k,{utang,bayar}){
   const angka=l=>met.split(l+'</div>')[1].match(/class="mv num[^>]*>([^<]*)</)[1];
   assert.equal(angka('Utang vendor'),k.js('fmt('+utang+')'),'utang vendor');
   assert.equal(angka('Sudah bayar'),k.js('fmt('+bayar+')'),'cashflow keluar');
-  assert.ok(k.el['rek-tbody'].innerHTML.includes('<td class="num a">'+rupiah(bayar)+'</td>'),'pemakaian rekening');
+  assert.equal(spasi(k.el['rek-tbody'].innerHTML).match(/<td class="num a">([^<]*)<\/td>/)[1],rupiah(bayar),'pemakaian rekening');
 }
 
 test('dua pengguna membayar invoice berbeda bersamaan: keduanya tersimpan',async()=>{
@@ -54,7 +56,27 @@ test('invoice sama, dua pelunasan penuh: satu masuk, satu ditahan dengan isian u
   assert.match(kalah.el['bayar-invv-cat'].value,/^dari /);
   assert.ok(kalah.el['modal-bayar-invv'].classList.contains('open'));
   assert.equal(kalah.el['bayar-invv-save'].disabled,false);
-  assert.match(kalah.el['bayar-invv-info'].innerHTML,/Sisa: <span class="num r">Rp 0</);
+  assert.match(spasi(kalah.el['bayar-invv-info'].innerHTML),/Sisa: <span class="num r">Rp 0</);
+  // Regresi: menekan simpan lagi tanpa mengubah isian dulu mencatat pembayaran kedua
+  for(let i=0;i<2;i++){
+    await kalah.bayar();
+    assert.match(kalah.el['bayar-invv-status'].textContent,/Tidak disimpan/);
+    assert.equal(String(kalah.el['bayar-invv-jml'].value),'100000');
+    assert.equal(inv(db,'V1').payments.length,1);assert.equal(logBayar(db).length,1);
+  }
+  await tunggu();[a,b].forEach(k=>cocokHalaman(k,{utang:320000,bayar:100000}));
+});
+
+test('ditolak karena melebihi sisa: retry sama ditolak, nominal yang dikoreksi masuk',async()=>{
+  const{db,a,b}=await siap();
+  a.bukaBayar('V1',{'bayar-invv-jml':'40000'});b.bukaBayar('V1');
+  await a.bayar();await tunggu();
+  await b.bayar();await b.bayar();
+  assert.equal(total(inv(db,'V1')),40000);assert.equal(logBayar(db).length,1);
+  b.el['bayar-invv-jml'].value='60000';await b.bayar();
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(inv(db,'V1').bayar_status,'lunas');
+  assert.equal(logBayar(db).length,2);assert.equal(b.el['modal-bayar-invv'].classList.contains('open'),false);
+  await tunggu();cocokHalaman(b,{utang:320000,bayar:100000});
 });
 
 test('jawaban hilang sesudah commit: retry dikenali, tidak ganda',async()=>{

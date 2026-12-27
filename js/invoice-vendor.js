@@ -619,7 +619,9 @@ function _terapkanBayar(d,p){
   if((d.invd||[]).some(x=>x.type==='passthrough'&&x.pt_inv_id===inv.id))throw _tolak('invoice ini sudah pass-through (dibayar dapur).');
   if(!(d.rek||[]).some(r=>r.id===p.rekId))throw _tolak('rekening yang dipilih sudah tidak ada.');
   const n=invVNet_compute(inv);
-  // Bayar lebih dari sisa hanya ditahan kalau tagihannya berubah sejak dilihat
+  // Bayar lebih dari sisa ditahan kalau tagihannya berubah sejak form DIBUKA.
+  // Setelah ditolak patokannya tetap, jadi menekan simpan lagi tanpa mengubah
+  // nominal ditolak lagi — bukan tercatat sebagai pembayaran kedua.
   if((n.paid!==p.lihatPaid||n.netTotal!==p.lihatNet)&&p.jumlah>n.sisa)
     throw _tolak('tagihan '+inv.no+' berubah oleh pengguna lain, sisa sekarang '+fmtF(n.sisa)+'. Periksa jumlahnya.');
   if(!inv.payments)inv.payments=[];
@@ -651,18 +653,19 @@ function _terapkanBulkBayar(d,p){
   return{n,sum};
 }
 
-let _bayarAktif=null; // {invId,op,lihatPaid,lihatNet,sibuk} milik form yang terbuka
+// {invId,op,lihatPaid,lihatNet,sibuk} milik form yang terbuka. lihatPaid/lihatNet
+// = keadaan saat form dibuka; jangan disegarkan selama form terbuka (lihat _terapkanBayar).
+let _bayarAktif=null;
 function _isiInfoBayar(inv){
   const n=invVNet(inv);
   document.getElementById('bayar-invv-info').innerHTML=`<strong>${inv.no}</strong> — ${inv.vendor}<br>Total: <span class="num">${fmtF(inv.total)}</span>${n.retur>0?` · Net: ${fmtF(n.netTotal)}`:''} · Sisa: <span class="num r">${fmtF(n.sisa)}</span>`;
-  if(_bayarAktif){_bayarAktif.lihatPaid=n.paid;_bayarAktif.lihatNet=n.netTotal;}
 }
 function openBayarInvV(invId){
   const inv=getInvV().find(v=>v.id===invId);if(!inv)return;
   const n=invVNet(inv);const vObj=getVendorObj(inv.vendor);
   let tunda=_bacaBayarTunda()[invId]||null;
   if(tunda&&(inv.payments||[]).some(p=>p.id===tunda.op)){_setBayarTunda(invId,null);tunda=null;}
-  _bayarAktif={invId,op:tunda?tunda.op:_opId(),sibuk:false};
+  _bayarAktif={invId,op:tunda?tunda.op:_opId(),lihatPaid:n.paid,lihatNet:n.netTotal,sibuk:false};
   document.getElementById('bayar-invv-id').value=invId;document.getElementById('bayar-invv-jml').value=Math.max(0,n.sisa);document.getElementById('bayar-invv-tgl').value=today();document.getElementById('bayar-invv-cat').value='';
   _isiInfoBayar(inv);
   _statusForm('bayar-invv-status','','');_tombolSimpan('bayar-invv-save',false,'Rekam pembayaran');

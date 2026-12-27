@@ -15,7 +15,10 @@ master dan setiap bidang di `RESTORE_ATURAN`), format baris lama, versi dan rela
 (ditolak, tanpa konfirmasi, gagal di indeks, gagal verifikasi setelah tertulis),
 kegagalan dan ketiadaan konfirmasi data utama, verifikasi tidak cocok, retry
 (juga setelah halaman dimuat ulang), edit lokal tertunda, dan reload setelah
-verifikasi.
+verifikasi. Uji cetak menjalankan `printInvDFormal` asli atas hasil restore
+(alamat/telepon berupa angka, teks, dan kosong; tiga tata letak kop, dengan dan
+tanpa logo) dan memeriksa HTML untuk jendela cetak dan PDF. Pembuatan berkas PDF oleh
+html2canvas/jsPDF dan dialog cetak browser tidak termasuk.
 
 ## Tampilan
 

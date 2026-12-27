@@ -1,5 +1,6 @@
 // Jalankan: node --test tests/restore.test.js
-// Memuat js/utils.js, data.js, misc.js, restore.js yang asli ke konteks terisolasi
+// Memuat js/utils.js, data.js, misc.js, restore.js yang asli (uji cetak: juga
+// master.js dan vendor.js) ke konteks terisolasi
 // dengan Firestore tiruan. Tidak ada jaringan, tidak ada data produksi.
 'use strict';
 const test=require('node:test');
@@ -34,7 +35,7 @@ async function siapkan(awal,penyimpanan){
   js(`var muatUlang=0;_rsMuatUlang=()=>{muatUlang++;palsu.jurnal.push({op:'reload'});};_rsBatasWaktu=80;_rsJedaMuat=5;`);
   await js('loadAllData()');
   const ambil=s=>{const x=js('JSON.stringify('+s+')');return x===undefined?undefined:JSON.parse(x);};
-  return{js,ambil,el,simpan,palsu:ctx.palsu,
+  return{js,muat,ambil,el,simpan,palsu:ctx.palsu,
     dok:id=>ambil(`palsu.dok.get(${JSON.stringify(id)})`),
     buka:x=>{ctx.__teks=typeof x==='string'?x:JSON.stringify(x);js(`_rsBuka(__teks,'uji.json')`);},
     jalan:()=>js('jalankanRestore()'),
@@ -172,6 +173,44 @@ test('format baris lama tetap diterima dan bisa dimuat ulang',async()=>{
   const v=await siapkan(u.ambil('Object.fromEntries(palsu.dok)'));
   assert.equal(v.js('_dataLoaded'),true);assert.equal(v.js('_cache.ctr_invv'),1);assert.equal(v.js('_cache.ctr_invd'),2);
   assert.ok(v.js('_cache.po[0].items[0].id'));
+});
+
+// Restore → muat ulang dari isi server tiruan → printInvDFormal asli (js/vendor.js)
+test('invoice dapur tetap bisa dicetak setelah restore alamat/telepon berupa angka',async t=>{
+  const kasus=[
+    ['angka',90117,81234567,90228,['90117','81234567','90228']],
+    ['teks',"Jl. Uji\nBlok A",'0812-UJI',"Jl. Dapur\nBlok B",['Jl. Uji<br>Blok A','0812-UJI','Jl. Dapur<br>Blok B']],
+    ['kosong',null,undefined,null,[]]
+  ];
+  for(const [nama,alamat,telp,alamatDapur,harap] of kasus)
+    for(const kop_layout of ['kiri','tengah','banner'])
+      for(const logo of [false,true])await t.test(`${nama}, ${kop_layout}, ${logo?'dengan':'tanpa'} logo`,async()=>{
+        const u=await siapkan(),b=u.backup();
+        b.vendor_saya=[{id:'M1',nama:'PT Contoh',alamat,telp,kop_layout,rekening:[{bank:'Bank Uji',no:123,atas:'PT Contoh'}]}];
+        b.master.dapur=[{nama:'Dapur Contoh',alamat:alamatDapur}];
+        b.invd[0].vendor_saya_id='M1';
+        u.buka(b);
+        assert.deepEqual(u.ambil('_rsJob.hasil.galat'),[]);
+        await u.jalan();assert.equal(u.js('_rsJob.sukses'),true);
+
+        const v=await siapkan(u.ambil('Object.fromEntries(palsu.dok)'));
+        // js/master.js memasang onchange ke elemen form saat dimuat
+        v.js(`var _cariEl=document.getElementById;document.getElementById=id=>_cariEl(id)||{style:{}};`);
+        v.muat('js/master.js');v.muat('js/vendor.js');
+        v.js(`document.getElementById=_cariEl;
+          var location={href:'http://uji.test/'},cetakan='',jendelaDitutup=0;
+          window.open=()=>({closed:false,close(){jendelaDitutup++;},document:{open(){cetakan='';},write(s){cetakan+=s;},close(){}}});
+          _resizeImageForPrint=async x=>x;
+          ${logo?`_cache.file_kop_M1='data:image/png;base64,UJI';`:''}`);
+        await v.js(`printInvDFormal('D1',false)`);
+        assert.equal(v.js('jendelaDitutup'),0,'jendela cetak ditutup = gagal menyiapkan invoice');
+        const pdf=await v.js(`printInvDFormal('D1',false,true)`);
+        for(const h of [v.js('cetakan'),pdf.body]){
+          assert.match(h,/INV-D-001/);assert.match(h,/PT Contoh/);
+          assert.equal(h.includes('class="kop-img"'),logo);
+          harap.forEach(x=>assert.ok(h.includes(x),x));
+        }
+      });
 });
 
 test('ringkasan memuat tanggal, jumlah, cakupan, dan aman dari HTML',async()=>{

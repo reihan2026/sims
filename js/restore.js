@@ -71,6 +71,7 @@ const _rsKosong=v=>v===undefined||v===null;
 const RESTORE_TIPE={
   'teks!':['harus berupa teks',v=>typeof v==='string'],
   teks:['harus berupa teks',v=>_rsKosong(v)||typeof v==='string'],
+  // Hanya untuk bidang yang ditampilkan apa adanya atau diubah ke teks dulu oleh pemakainya
   label:['harus berupa teks atau angka',v=>_rsKosong(v)||typeof v==='string'||typeof v==='number'],
   'angka!':['bukan angka',v=>Number.isFinite(v)],
   angka:['bukan angka',v=>_rsKosong(v)||Number.isFinite(v)],

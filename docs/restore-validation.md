@@ -26,3 +26,8 @@ Setelah dijalankan, ganti kolom hasil dengan keluaran sebenarnya beserta tanggal
 
 ## Pemeriksaan ulang commit 5ec3450
 Koordinator 27/12/2026 20.32 WIB, Chrome 159.0.0.0 browser nyata: reload tests/restore-ui.html?bukti=1 menghasilkan heading LULUS 36/36 pada 20.32.05 WIB (desktop dan ponsel termasuk tipe rusak). node --test tests/restore.test.js menghasilkan 75 lulus, 0 gagal. Seluruh data sintetis dengan database palsu, bukan server produksi.
+
+# Perbaikan cetak invoice setelah restore
+Restore menerima alamat/telepon berupa angka dari data lama, tetapi `printInvDFormal` di `js/vendor.js` memanggil `.replace()` langsung pada nilainya sehingga cetak dan PDF gagal. Perbaikannya di fungsi cetak: nilai diubah ke teks dulu. Validasi tidak diperketat supaya backup lama tetap bisa dipulihkan, dan data angka yang sudah ada di server ikut tertangani.
+
+Tes baru memulihkan backup sintetis, memuat ulang dari server tiruan, lalu menjalankan `printInvDFormal` asli untuk 18 kombinasi. Sesi penulisnya tidak punya terminal atau browser, jadi `node --test tests/restore.test.js` **belum dijalankan** atas perubahan ini. Hasil 75/75 dan 36/36 di atas berasal dari kode sebelumnya. Modal restore dan harness UI tidak berubah.

@@ -40,6 +40,7 @@ const SKENARIO={
   rusak:{nama:'JSON rusak',isi:()=>'{"po":[',tolak:[/JSON rusak/,/Tidak ada data yang diubah/]},
   relasi:{nama:'Relasi putus',isi:ubahan(b=>{b.invv[0].po_id='HILANG';}),tolak:[/merujuk PO yang tidak ada/]},
   master:{nama:'Master rusak',isi:ubahan(b=>{b.master.dapur=[null];}),tolak:[/dapur baris 1 bukan objek/]},
+  tipe:{nama:'Tipe bidang salah',isi:ubahan(b=>{b.invv[0].no=123;b.po[0].items[0].nama={};}),tolak:[/Invoice vendor 123: no harus berupa teks/,/PO-UJI-1, items 1: nama harus berupa teks/,/Tidak ada data yang diubah/]},
   tambahan:{nama:'Dokumen tambahan gagal 1x',isi:lengkap,set:['log_2025-12','tolak'],gagal:[/data utama di server tidak diubah/,/akons_2026-01\) — tertulis dan terverifikasi/,/log_2025-12\) — penulisan ditolak/]},
   indeks:{nama:'Indeks log gagal 1x',isi:lengkap,set:['log_idx','tolak'],gagal:[/log_2025-12\) — tertulis dan terverifikasi/,/log_idx\) — penulisan ditolak/]},
   verifikasi:{nama:'Verifikasi tambahan gagal 1x',isi:lengkap,get:['akons_2026-01',d=>d&&d.ver==='kv-backup'],gagal:[/data utama di server tidak diubah/,/akons_2026-01\) — tertulis tetapi belum terverifikasi/]},

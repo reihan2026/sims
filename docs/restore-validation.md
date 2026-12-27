@@ -6,3 +6,16 @@
 - Pemeriksaan ini tidak menjalankan restore produksi. Jika kode berubah setelah pemeriksaan, ulangi pengujian sesuai dampaknya.
 - Browser desktop: JSON rusak dan relasi putus memunculkan penolakan tanpa tombol eksekusi. Kegagalan tambahan menampilkan daftar dokumen dan tombol Coba lagi; retry berhasil lalu menampilkan konfirmasi server.
 - Browser viewport 390x844: ringkasan dan pesan data utama ditolak terlihat tanpa terpotong horizontal, tombol Batal/Coba lagi terlihat pada footer. Klik Coba lagi berhasil dan menampilkan sukses terverifikasi. Viewport dikembalikan ke default.
+- Browser nyata harness tests/restore-ui.html?bukti=1: heading akhir LULUS 34/34. Matriks iframe Desktop 1280x800 dan Ponsel 390x844 masing-masing lulus ringkasan+eksekusi backup lengkap/lama, penolakan JSON/relasi/master rusak, gagal+retry dokumen tambahan/indeks log/verifikasi tambahan/utama, serta timeout tanpa konfirmasi+retry. Hasil dibaca dari heading b-judul dan tabel b-tabel di DOM ter-render. Database tetap palsu, bukan server Firestore nyata.
+
+# Status revisi validasi tipe bidang
+Revisi ini menambah aturan tipe per bidang di js/restore.js, tes otomatisnya, dan skenario UI "Tipe bidang salah". Hasil 34/34 di atas berasal dari harness sebelum skenario itu ada (17 tahap × 2 layar); harness sekarang berisi 36.
+
+Sesi yang menulis revisi hanya punya alat baca/tulis berkas, tanpa terminal atau browser, jadi belum ada yang dijalankan atas kode revisi ini:
+
+| Pemeriksaan | Perintah | Hasil |
+| --- | --- | --- |
+| Tes otomatis | `node --test tests/restore.test.js` | belum dijalankan |
+| Render semua skenario, 1280×800 dan 390×844 | `tests/restore-ui.html?bukti=1` (cara: `tests/README.md`) | belum dijalankan; harapan `LULUS 36/36` |
+
+Setelah dijalankan, ganti kolom hasil dengan keluaran sebenarnya beserta tanggal, versi Chrome, dan commit.

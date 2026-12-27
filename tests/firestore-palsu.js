@@ -55,7 +55,7 @@ function serverSintetis(){
       invv:[],invd:[],pov:[],rek:[{id:'R1',nama:'Kas Contoh'}],vendor_saya:[],
       master:{dapur:[{nama:'Dapur Contoh'}],vendor:[{nama:'Vendor Contoh'}]},
       log:[_logSintetis('S1','2026-02-01')],periode:[],users:{},
-      arsip_ringkas:{'2026-01':{po:[{id:'PX',no:'PO-UJI-X'}],kons_ver:'kv-server',kons_n:1}},
+      arsip_ringkas:{'2026-01':{po:[{id:'PX',no:'PO-UJI-X',date:'2026-01-02',dapur:'Dapur Contoh'}],kons_ver:'kv-server',kons_n:1}},
       arsip_idx:[{periode:'2026-01',po_cnt:1}],ctr_invv:0,ctr_invd:0,ctr_pov:0
     },
     'akons_2026-01':{periode:'2026-01',ver:'kv-server',rows:[{nama:'Baris server',qty:1}],n:1},
@@ -73,7 +73,7 @@ function backupSintetis(){
     pov:[],rek:[{id:'R1',nama:'Kas Contoh'}],vendor_saya:[],
     master:{dapur:[{nama:'Dapur Contoh'}],vendor:[{nama:'Vendor Contoh'}]},
     log:[_logSintetis('L1','2026-01-30')],periode:[{id:'T1',nama:'Periode Uji',po_ids:['P1']}],users:{},
-    arsip_ringkas:{'2026-01':{po:[{id:'PX',no:'PO-UJI-X'}],kons_ver:'kv-backup',kons_n:2}},
+    arsip_ringkas:{'2026-01':{po:[{id:'PX',no:'PO-UJI-X',date:'2026-01-02',dapur:'Dapur Contoh'}],kons_ver:'kv-backup',kons_n:2}},
     arsip_idx:[{periode:'2026-01',po_cnt:1}],ctr_invv:1,ctr_invd:1,ctr_pov:0,
     akons:{'2026-01':{periode:'2026-01',ver:'kv-backup',rows:[{nama:'Baris backup 1',qty:1},{nama:'Baris backup 2',qty:2}],n:2}},
     log_lama:{'2026-01':[_logSintetis('LA1','2026-01-05'),_logSintetis('LA2','2026-01-06')],'2025-12':[_logSintetis('LB1','2025-12-10')]}

@@ -10,8 +10,8 @@ SIMS produksi untuk menguji.
 node --test tests/restore.test.js
 ```
 
-Butuh Node 18+ tanpa instalasi paket. Mencakup JSON rusak, validasi tipe (termasuk
-isi baris master), versi dan relasi, backup lama, kegagalan dokumen tambahan
+Butuh Node 18+ tanpa instalasi paket. Mencakup JSON rusak, validasi tipe (isi baris
+master dan setiap bidang di `RESTORE_ATURAN`), format baris lama, versi dan relasi, backup lama, kegagalan dokumen tambahan
 (ditolak, tanpa konfirmasi, gagal di indeks, gagal verifikasi setelah tertulis),
 kegagalan dan ketiadaan konfirmasi data utama, verifikasi tidak cocok, retry
 (juga setelah halaman dimuat ulang), edit lokal tertunda, dan reload setelah
@@ -48,6 +48,10 @@ Pakai profil sementara, jangan profil harian:
 
 Ganti `--screenshot=...` dengan `--dump-dom` untuk mendapat tabel hasil sebagai teks.
 
+Bukti lengkap = `LULUS 36/36` (18 tahap × 2 layar). Catat hasil, tanggal, versi
+Chrome, dan commit di `docs/restore-validation.md`. Selama belum dijalankan,
+tampilan belum boleh disebut terverifikasi.
+
 ### Satu per satu
 
 Skenario juga bisa dibuka langsung lewat URL; `&jalan=1` langsung menjalankan
@@ -61,6 +65,7 @@ restore.
 | `?skenario=rusak` | Pesan JSON rusak, tanpa tombol restore |
 | `?skenario=relasi` | Invoice yang merujuk PO hilang, tanpa tombol restore |
 | `?skenario=master` | Baris master yang rusak, tanpa tombol restore |
+| `?skenario=tipe` | Nomor invoice dan nama item yang salah tipe, tanpa tombol restore |
 | `?skenario=tambahan&jalan=1` | Data utama tidak diubah, status tiap dokumen tambahan, "Coba lagi" |
 | `?skenario=indeks&jalan=1` | Log 2025-12 terverifikasi, indeksnya ditolak, "Coba lagi" |
 | `?skenario=verifikasi&jalan=1` | Konsumsi arsip "tertulis tetapi belum terverifikasi", "Coba lagi" |

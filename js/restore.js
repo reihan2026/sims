@@ -62,6 +62,85 @@ function _rsTakDidukung(v,jalur){
 }
 function _rsSidik(teks){let h=0x811c9dc5;for(let i=0;i<teks.length;i++){h^=teks.charCodeAt(i);h=Math.imul(h,0x01000193);}return(h>>>0).toString(16)+'-'+teks.length;}
 
+// ===== ATURAN BENTUK BARIS =====
+// Mengikuti cara halaman memakai nilainya. Tanda ! = dipakai tanpa pengaman
+// (mis. po.date.localeCompare, s+p.jumlah), jadi harus ada; teks kosong boleh.
+// Tanpa ! = boleh tidak ada atau null seperti di data lama, tetapi kalau ada
+// tipenya harus benar. Bidang yang tidak tercantum tidak diperiksa.
+const _rsKosong=v=>v===undefined||v===null;
+const RESTORE_TIPE={
+  'teks!':['harus berupa teks',v=>typeof v==='string'],
+  teks:['harus berupa teks',v=>_rsKosong(v)||typeof v==='string'],
+  label:['harus berupa teks atau angka',v=>_rsKosong(v)||typeof v==='string'||typeof v==='number'],
+  'angka!':['bukan angka',v=>Number.isFinite(v)],
+  angka:['bukan angka',v=>_rsKosong(v)||Number.isFinite(v)],
+  // Hanya dikalikan / lewat parseFloat: angka berbentuk teks di data lama tetap terbaca
+  hitung:['bukan angka',v=>_rsKosong(v)||Number.isFinite(v)||(typeof v==='string'&&Number.isFinite(Number(v)))],
+  daftarTeks:['harus berupa daftar teks',v=>_rsKosong(v)||(Array.isArray(v)&&v.every(x=>typeof x==='string'))]
+};
+const _rsDaftarDari=(daftar,wajib)=>({daftar,wajib}); // daftar objek
+const _rsObjek=objek=>({objek});                      // objek tunggal; false/true = penanda lama
+const _rsPeta=peta=>({peta});                         // kunci bebas → objek
+const _rsBayar={jumlah:'angka!',tgl:'teks!',catatan:'teks'};
+const _rsKonsumsi={nama:'teks!',kat:'teks',satuan:'teks',vendor:'teks',dapur:'teks',bulan:'teks',qty:'angka',nilai:'angka'};
+const RESTORE_ATURAN={
+  po:{no:'teks!',date:'teks!',dapur:'teks!',jenis:'teks',catatan:'teks',created:'teks',
+    items:_rsDaftarDari({id:'label',nama:'teks!',vendor:'teks',satuan:'teks',hari:'teks',deadline:'teks',kat:'teks',spek:'label',
+      tipe_kirim:'teks',status_kirim:'teks',tgl_kirim:'teks',tgl_diterima:'teks',nota_key:'teks',
+      qty:'hitung',harga_po:'hitung',harga_vendor:'hitung',
+      batal:_rsObjek({alasan:'teks',tgl:'teks'}),
+      alih:_rsObjek({ke_no:'label',catatan:'teks',biaya:'angka'}),
+      stok:_rsObjek({dari_no:'label',tgl:'teks',harga:'hitung'}),
+      retur:_rsObjek({val:'angka',qty:'hitung',tgl:'teks',ket:'label'}),
+      catatan_terima:_rsObjek({teks:'teks',tgl:'teks'})},true),
+    alih_masuk:_rsDaftarDari({dari_no:'label',nama:'teks',satuan:'teks',hari:'teks',qty:'hitung',biaya:'angka',dipakai:_rsDaftarDari({qty:'angka'})}),
+    revisions:_rsDaftarDari({tgl:'teks!',changes:_rsDaftarDari({nama:'teks',alasan:'label',qty_lama:'label',qty_baru:'label',harga_lama:'hitung',harga_baru:'hitung'},true)})},
+  invv:{no:'teks!',vendor:'teks!',tgl:'teks!',total:'angka!',ongkir:'angka',bayar_status:'teks',jatuh:'teks',catatan:'teks',created:'teks',
+    items:_rsDaftarDari({nama:'teks!',satuan:'teks',satuan_po:'teks',hari:'teks',deadline:'teks',qty:'hitung',konv:'hitung',harga_vendor:'hitung',harga_vendor_po:'hitung'}),
+    payments:_rsDaftarDari(_rsBayar),cashbacks:_rsDaftarDari(_rsBayar),
+    returs:_rsDaftarDari({val:'angka!',tgl:'teks!',ket:'label'}),
+    edits:_rsDaftarDari({tgl:'teks!',catatan:'teks',total_lama:'hitung',total_baru:'hitung'})},
+  invd:{no:'teks!',dapur:'teks!',tgl:'teks!',total:'angka!',type:'teks',terima_status:'teks',jatuh:'teks',catatan:'teks',created:'teks',
+    items:_rsDaftarDari({nama:'teks',satuan:'teks',hari:'teks',deadline:'teks',catatan_item:'label',qty:'hitung',harga_dapur:'hitung',
+      _src_items:_rsDaftarDari({hari:'teks',deadline:'teks'})},r=>r.type!=='passthrough'), // pass-through dicetak tanpa membaca items
+    payments:_rsDaftarDari(_rsBayar)},
+  pov:{no:'label',tgl:'teks',vendor:'teks',vendor_hp:'label',dapur:'teks',po_no:'label',catatan:'teks',created:'teks',
+    items:_rsDaftarDari({nama:'teks',satuan:'teks',kat:'teks',spek:'label',deadline:'teks',qty:'hitung'},true)},
+  rek:{nama:'label',pj:'label',no:'label',pengembalian:_rsDaftarDari({jumlah:'angka!',tgl:'teks'})},
+  periode:{nama:'teks',catatan:'teks',created:'teks'},
+  vendor_saya:{nama:'teks',telp:'label',alamat:'label',rekening:_rsDaftarDari({bank:'label',no:'label',atas:'label'})},
+  log:{tgl:'teks',time:'teks!',user:'label',initial:'label',email:'teks',uid:'teks',action:'teks',label:'label',ref_no:'label',detail:'label'},
+  arsip_idx:{periode:'teks!'},
+  users:{nama:'teks',initial:'teks',email:'teks'},
+  arsip_ringkas:{revenue:'angka',modal:'angka',ongkir:'angka',cashback:'angka',profit:'angka',po_cnt:'angka',tp:'angka',tv:'angka',margin:'angka',
+    dapurs:'daftarTeks',vendors:'daftarTeks',
+    byVendor:_rsPeta({modal:'angka',ongkir:'angka',cashback:'angka'}),byDapur:_rsPeta({revenue:'angka',cnt:'angka'}),
+    bayar:_rsPeta({keluar:'angka',masuk:'angka'}),rek:_rsPeta({keluar:'angka',masuk:'angka'}),
+    po:_rsDaftarDari({no:'label',date:'teks!',dapur:'teks',revenue:'angka',modal:'angka',ongkir:'angka',cashback:'angka',profit:'angka'}),
+    konsumsi:_rsDaftarDari(_rsKonsumsi)}, // ringkasan lama; sekarang di akons_*
+  akons:{rows:_rsDaftarDari(_rsKonsumsi,true),prev:_rsObjek({rows:_rsDaftarDari(_rsKonsumsi,true)})}
+};
+function _rsBentuk(r,aturan,di,galat){
+  Object.entries(aturan).forEach(([k,a])=>{
+    const v=r[k];
+    if(typeof a==='string'){
+      const [salah,cocok]=RESTORE_TIPE[a];
+      if(!cocok(v))galat.push(di+': '+k+' '+(_rsKosong(v)?'tidak ada':salah)+'.');
+    }else if(a.daftar){
+      if(_rsKosong(v)&&!(typeof a.wajib==='function'?a.wajib(r):a.wajib))return;
+      if(!Array.isArray(v)||v.some(x=>!_rsObj(x)))galat.push(di+': "'+k+'" harus berupa daftar objek.');
+      else v.forEach((x,i)=>_rsBentuk(x,a.daftar,di+', '+k+' '+(i+1),galat));
+    }else if(a.peta){
+      if(_rsKosong(v))return;
+      if(!_rsObj(v)||Object.values(v).some(x=>!_rsObj(x)))galat.push(di+': "'+k+'" harus berupa kumpulan objek.');
+      else Object.entries(v).forEach(([id,x])=>_rsBentuk(x,a.peta,di+', '+k+' '+id,galat));
+    }else if(v&&v!==true){
+      if(!_rsObj(v))galat.push(di+': "'+k+'" harus berupa objek.');
+      else _rsBentuk(v,a.objek,di+', '+k,galat);
+    }
+  });
+}
+
 // ===== VALIDASI (murni — tidak mengubah apa pun) =====
 // kini = isi data utama sekarang; dipakai untuk bidang yang TIDAK ada di backup
 // lama, karena bidang itu dipertahankan dan harus tetap cocok dengan isi backup.
@@ -89,31 +168,23 @@ function _rsPeriksa(data,kini){
   if(galat.length)return selesai();
 
   // Isi baris
-  const nama=(r,i)=>r.no||r.nama||r.id||'baris '+(i+1);
-  const baris=(k,opsi)=>{
-    const label=RESTORE_BIDANG[k][0],ada=new Set();
+  const nama=(r,i)=>[r.no,r.nama,r.id].find(x=>x&&(typeof x==='string'||typeof x==='number'))||'baris '+(i+1);
+  ['po','invv','invd','pov','rek','periode','vendor_saya','log','arsip_idx'].forEach(k=>{
+    const label=RESTORE_BIDANG[k][0],ada=new Set(),butuhId=!['vendor_saya','log','arsip_idx'].includes(k);
     (data[k]||[]).forEach((r,i)=>{
       if(!_rsObj(r)){galat.push(label+' baris '+(i+1)+' bukan objek.');return;}
-      if(opsi.id){
+      if(butuhId){
         if((typeof r.id!=='string'&&typeof r.id!=='number')||r.id==='')galat.push(label+' '+nama(r,i)+' tidak punya id.');
         else if(ada.has(r.id))galat.push(label+' memuat id ganda: '+r.id+'.');
         else ada.add(r.id);
       }
-      if(r.total!==undefined&&r.total!==null&&typeof r.total!=='number')galat.push(label+' '+nama(r,i)+': total bukan angka.');
-      Object.entries(opsi.sub||{}).forEach(([s,angka])=>{
-        const a=r[s];if((a===undefined||a===null)&&opsi.wajib!==s)return;
-        if(!Array.isArray(a)||a.some(x=>!_rsObj(x))){galat.push(label+' '+nama(r,i)+': "'+s+'" harus berupa daftar objek.');return;}
-        if(angka&&a.some(x=>x[angka]!==undefined&&x[angka]!==null&&typeof x[angka]!=='number'))galat.push(label+' '+nama(r,i)+': nilai "'+s+'.'+angka+'" bukan angka.');
-      });
+      _rsBentuk(r,RESTORE_ATURAN[k],label+' '+nama(r,i),galat);
     });
-  };
-  // wajib: dipakai tanpa pengaman di banyak tempat (po.items.forEach dst.)
-  baris('po',{id:true,wajib:'items',sub:{items:''}});
-  baris('invv',{id:true,sub:{items:'',payments:'jumlah',returs:'val',cashbacks:'jumlah'}});
-  baris('invd',{id:true,sub:{items:'',payments:'jumlah'}});
-  baris('pov',{id:true,wajib:'items',sub:{items:''}});
-  baris('rek',{id:true,sub:{pengembalian:''}});baris('periode',{id:true});
-  baris('vendor_saya',{sub:{rekening:''}});baris('log',{});baris('arsip_idx',{});
+  });
+  Object.entries(data.users||{}).forEach(([id,u])=>{
+    if(!_rsObj(u))galat.push('Profil pengguna '+id+' bukan objek.');
+    else _rsBentuk(u,RESTORE_ATURAN.users,'Profil pengguna '+id,galat);
+  });
   if(data.master!==undefined){
     const m=data.master,teks=x=>x===undefined||x===null||typeof x==='string'||typeof x==='number';
     [['dapur',['kode','alamat','tlp']],['vendor',['kat','hp','catatan','cashback_pct']]].forEach(([k,bidang])=>{
@@ -125,6 +196,8 @@ function _rsPeriksa(data,kini){
         if(!_rsObj(r)){galat.push(di+' bukan objek'+(k==='dapur'?' atau nama dapur':'')+'.');return;}
         if(typeof r.nama!=='string')galat.push(di+': "nama" harus berupa teks.');
         else if(!r.nama.trim())tanpaNama++;
+        // kode dapur disalin ke po.dapur (normalizeDapurRefs), jadi tidak boleh angka
+        if(k==='dapur'&&typeof r.kode==='number')galat.push(di+': "kode" harus berupa teks.');
         bidang.forEach(b=>{if(!teks(r[b]))galat.push(di+': "'+b+'" harus berupa teks atau angka.');});
       });
       if(tanpaNama)ingat.push('Master data: '+tanpaNama+' '+k+' tanpa nama.');
@@ -136,15 +209,18 @@ function _rsPeriksa(data,kini){
   const polaPeriode=/^\d{4}-\d{2}$/;
   Object.entries(data.arsip_ringkas||{}).forEach(([p,r])=>{
     if(!polaPeriode.test(p)||!_rsObj(r))galat.push('Ringkasan arsip "'+p+'" tidak valid.');
-    else if(r.po!==undefined&&(!Array.isArray(r.po)||r.po.some(x=>!_rsObj(x))))galat.push('Ringkasan arsip '+p+': daftar PO tidak valid.');
+    else _rsBentuk(r,RESTORE_ATURAN.arsip_ringkas,'Ringkasan arsip '+p,galat);
   });
   Object.entries(data.akons||{}).forEach(([p,d])=>{
-    if(!polaPeriode.test(p)||!_rsObj(d)||!Array.isArray(d.rows)||d.rows.some(x=>!_rsObj(x)))galat.push('Konsumsi arsip "'+p+'" tidak valid.');
-    else if(d.prev&&!Array.isArray(d.prev.rows))galat.push('Konsumsi arsip "'+p+'": versi sebelumnya tidak valid.');
+    if(!polaPeriode.test(p)||!_rsObj(d))galat.push('Konsumsi arsip "'+p+'" tidak valid.');
+    else _rsBentuk(d,RESTORE_ATURAN.akons,'Konsumsi arsip '+p,galat);
   });
   Object.entries(data.log_lama||{}).forEach(([b,arr])=>{
     if(!/^(\d{4}-\d{2}|lain)$/.test(b)||!Array.isArray(arr)||arr.some(x=>!_rsObj(x)))galat.push('Log lama "'+b+'" tidak valid.');
-    else if(arr.length)logLama.push([b,arr]);
+    else if(arr.length){
+      arr.forEach((l,i)=>_rsBentuk(l,RESTORE_ATURAN.log,'Log lama '+b+' baris '+(i+1),galat));
+      logLama.push([b,arr]);
+    }
   });
   [...Object.keys(RESTORE_BIDANG),'akons','log_lama'].forEach(k=>{
     const x=data[k]===undefined?'':_rsTakDidukung(data[k],k);if(x)galat.push('Bentuk data tidak didukung server di '+x+'.');

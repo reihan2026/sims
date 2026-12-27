@@ -222,7 +222,7 @@ function waTextPOV(pov){
 
 function openWAPOV(pov){
   if(!pov)return;
-  const hp=(pov.vendor_hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62');
+  const hp=String(pov.vendor_hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62');
   const text=encodeURIComponent(waTextPOV(pov));
   window.open(`https://wa.me/${hp}?text=${text}`,'_blank');
 }

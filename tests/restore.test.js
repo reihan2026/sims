@@ -81,7 +81,35 @@ test('tipe, versi, dan relasi salah ditolak sebelum mutasi',async t=>{
     ['master vendor null',b=>{b.master.vendor=[null];return b;},/vendor baris 1 bukan objek/],
     ['master vendor string',b=>{b.master.vendor=['Vendor'];return b;},/vendor baris 1 bukan objek/],
     ['master vendor nama angka',b=>{b.master.vendor=[{nama:5}];return b;},/vendor baris 1: .*nama/],
-    ['master kategori berisi null',b=>{b.master.kategori=['Sayur',null];return b;},/kategori/]
+    ['master kategori berisi null',b=>{b.master.kategori=['Sayur',null];return b;},/kategori/],
+    ['master dapur kode angka',b=>{b.master.dapur=[{nama:'A',kode:7}];return b;},/dapur baris 1: .*kode/],
+    ['nomor invV angka',b=>{b.invv[0].no=123;return b;},/Invoice vendor 123: no harus berupa teks/],
+    ['nama item PO objek',b=>{b.po[0].items[0].nama={};return b;},/PO-UJI-1, items 1: nama harus berupa teks/],
+    ['nama item PO hilang',b=>{delete b.po[0].items[0].nama;return b;},/items 1: nama tidak ada/],
+    ['nomor PO angka',b=>{b.po[0].no=5;return b;},/PO aktif 5: no harus/],
+    ['tanggal PO hilang',b=>{delete b.po[0].date;return b;},/date tidak ada/],
+    ['dapur PO null',b=>{b.po[0].dapur=null;return b;},/dapur tidak ada/],
+    ['deadline item angka',b=>{b.po[0].items[0].deadline=46000;return b;},/deadline harus/],
+    ['qty item objek',b=>{b.po[0].items[0].qty={};return b;},/qty bukan angka/],
+    ['retur item bukan objek',b=>{b.po[0].items[0].retur='x';return b;},/harus berupa objek/],
+    ['revisi PO tanpa changes',b=>{b.po[0].revisions=[{tgl:'2026-01-21'}];return b;},/changes/],
+    ['vendor invV hilang',b=>{delete b.invv[0].vendor;return b;},/vendor tidak ada/],
+    ['nama item invV angka',b=>{b.invv[0].items[0].nama=1;return b;},/items 1: nama harus/],
+    ['tanggal pembayaran hilang',b=>{delete b.invv[0].payments[0].tgl;return b;},/payments 1: tgl tidak ada/],
+    ['jumlah pembayaran teks',b=>{b.invv[0].payments[0].jumlah='1000';return b;},/jumlah bukan angka/],
+    ['ongkir teks',b=>{b.invv[0].ongkir='5';return b;},/ongkir bukan angka/],
+    ['nomor invD objek',b=>{b.invd[0].no={};return b;},/Invoice dapur D1: no harus/],
+    ['tanggal invD angka',b=>{b.invd[0].tgl=1;return b;},/tgl harus/],
+    ['invD markup tanpa items',b=>{delete b.invd[0].items;return b;},/items/],
+    ['pengembalian rekening tanpa jumlah',b=>{b.rek[0].pengembalian=[{}];return b;},/jumlah tidak ada/],
+    ['nama periode objek',b=>{b.periode[0].nama={};return b;},/Periode laporan T1: nama harus/],
+    ['jam log hilang',b=>{delete b.log[0].time;return b;},/time tidak ada/],
+    ['jam log lama angka',b=>{b.log_lama['2025-12'][0].time=8;return b;},/Log lama 2025-12 baris 1: time harus/],
+    ['profil pengguna null',b=>{b.users={u1:null};return b;},/Profil pengguna u1/],
+    ['nama profil angka',b=>{b.users={u1:{nama:1}};return b;},/Profil pengguna u1: nama harus/],
+    ['periode indeks arsip angka',b=>{b.arsip_idx[0].periode=202601;return b;},/periode harus/],
+    ['pembayaran arsip null',b=>{b.arsip_ringkas['2026-01'].bayar={'2026-01':null};return b;},/bayar/],
+    ['nama konsumsi hilang',b=>{delete b.akons['2026-01'].rows[0].nama;return b;},/rows 1: nama tidak ada/]
   ];
   for(const [nama,ubah,pola] of kasus)await t.test(nama,async()=>{
     const u=await siapkan(),awal=u.ambil('Object.fromEntries(palsu.dok)');u.buka(ubah(u.backup()));
@@ -99,6 +127,40 @@ test('master format lama (dapur string, field opsional kosong) tetap diterima',a
   u.buka(b);await u.jalan();
   assert.equal(u.js('_rsJob.sukses'),true);
   sama(u.dok('data').master,b.master);
+});
+
+// Setiap bidang di RESTORE_ATURAN, di kedalaman mana pun, harus menolak {} / teks
+test('setiap bidang yang diatur menolak tipe yang salah',async()=>{
+  const u=await siapkan();
+  const sisa=u.ambil(`(()=>{
+    const lolos=[];let n=0;
+    const susuri=(aturan,bungkus,jalur)=>Object.entries(aturan).forEach(([k,a])=>{
+      const salah=typeof a==='string'?{}:'salah',galat=[];n++;
+      _rsBentuk(bungkus({[k]:salah}),akar,'uji',galat);
+      if(!galat.some(g=>g.includes(k)&&!g.includes('tidak ada')))lolos.push(jalur+k);
+      if(a.daftar)susuri(a.daftar,x=>bungkus({[k]:[x]}),jalur+k+'.');
+      if(a.peta)susuri(a.peta,x=>bungkus({[k]:{x}}),jalur+k+'.');
+      if(a.objek)susuri(a.objek,x=>bungkus({[k]:x}),jalur+k+'.');
+    });
+    let akar;
+    Object.entries(RESTORE_ATURAN).forEach(([k,a])=>{akar=a;susuri(a,x=>x,k+'.');});
+    return{lolos,n};
+  })()`);
+  assert.ok(sisa.n>100);assert.deepEqual(sisa.lolos,[]);
+});
+
+test('format baris lama tetap diterima dan bisa dimuat ulang',async()=>{
+  const u=await siapkan(),b=u.lama();
+  Object.assign(b.po[0].items[0],{qty:'2',harga_vendor:'',vendor:null,retur:null,batal:false});
+  delete b.po[0].items[0].id;                       // sebelum kode permanen
+  delete b.invv[0].returs;delete b.invv[0].cashbacks;b.invv[0].payments[0].catatan=null;
+  b.invd.push({id:'D2',no:'INV-D-002',po_id:'P1',dapur:'',tgl:'',type:'passthrough',pt_inv_id:'V1',total:1000}); // tanpa items
+  u.buka(b);
+  assert.deepEqual(u.ambil('_rsJob.hasil.galat'),[]);
+  await u.jalan();assert.equal(u.js('_rsJob.sukses'),true);
+  const v=await siapkan(u.ambil('Object.fromEntries(palsu.dok)'));
+  assert.equal(v.js('_dataLoaded'),true);assert.equal(v.js('_cache.ctr_invv'),1);assert.equal(v.js('_cache.ctr_invd'),2);
+  assert.ok(v.js('_cache.po[0].items[0].id'));
 });
 
 test('ringkasan memuat tanggal, jumlah, cakupan, dan aman dari HTML',async()=>{
@@ -141,7 +203,7 @@ test('backup lama tanpa versi: bidang yang tidak ada dipertahankan',async()=>{
 });
 
 test('backup lama yang PO-nya sudah diarsipkan memberi peringatan hitung ganda',async()=>{
-  const u=await siapkan();const b=u.lama();b.po.push({id:'PX',no:'PO-UJI-X',items:[]});
+  const u=await siapkan();const b=u.lama();b.po.push({id:'PX',no:'PO-UJI-X',date:'2026-01-02',dapur:'Dapur Contoh',items:[]});
   u.buka(b);assert.match(u.body(),/dua kali/);
 });
 
@@ -207,7 +269,7 @@ test('dokumen tambahan tanpa konfirmasi dilaporkan mungkin sudah tertulis',async
 
 test('laporan dokumen tidak dipotong walau lebih dari 20',async()=>{
   const u=await siapkan(),b=u.backup();
-  for(let i=0;i<24;i++){const p=(2020+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0');b.log_lama[p]=[{id:'B'+i}];}
+  for(let i=0;i<24;i++){const p=(2020+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0');b.log_lama[p]=[{id:'B'+i,tgl:p+'-01',time:'08:00:00'}];}
   u.palsu.saatSet=id=>id==='data'?'tolak':undefined;
   u.buka(b);await u.jalan();
   assert.match(u.body(),/\(log_2021-12\) — tertulis dan terverifikasi/);

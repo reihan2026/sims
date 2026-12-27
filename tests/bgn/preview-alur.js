@@ -79,7 +79,7 @@
 
   // ----- Otomatis -----
   const tombol=x=>[...document.querySelectorAll('#bgn-root button,#bgn-modal button')].find(b=>(b.getAttribute('onclick')||'').includes(x)&&b.getClientRects().length);
-  const teks=x=>$('bgn-root').innerText.includes(x);
+  const teks=x=>$('bgn-root').innerText.toLowerCase().includes(x.toLowerCase());
   async function tunggu(f,label){
     const batas=Date.now()+30000;
     while(Date.now()<batas){const v=await f();if(v)return v;await new Promise(r=>setTimeout(r,100));}

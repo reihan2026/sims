@@ -3,117 +3,123 @@ i  emulators: Detected demo project ID "demo-sims-bgn", emulated services will u
 i  firestore: Firestore Emulator logging to firestore-debug.log
 ✔  firestore: Firestore Emulator UI websocket is running on 9150.
 i  Running script: node --test rules.test.js
-✔ akses dasar per peran (1595.556042ms)
-[2026-12-27T08:27:08.093Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f40 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ akses dasar per peran (1506.742125ms)
+[2026-12-27T08:31:19.188Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e79b error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, false for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.112Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f41 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.208Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e79c error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, false for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.135Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f43 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.233Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e79e error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, false for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.150Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f44 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.249Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e79f error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, false for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ config dan gambar tanda tangan hanya milik pemilik (155.391084ms)
-[2026-12-27T08:27:08.236Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f47 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ config dan gambar tanda tangan hanya milik pemilik (167.859417ms)
+[2026-12-27T08:31:19.341Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7a2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.272Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f48 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.376Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7a3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ persetujuan tanpa selisih: hanya pemilik (153.994041ms)
-[2026-12-27T08:27:08.353Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f4c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ persetujuan tanpa selisih: hanya pemilik (160.880292ms)
+[2026-12-27T08:31:19.465Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7a7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.379Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f4d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.495Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7a8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.414Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f4e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.519Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7a9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.448Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f4f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.547Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7aa error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ persetujuan dengan selisih wajib alasan dan jumlah yang cocok (182.480542ms)
-[2026-12-27T08:27:08.598Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f53 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ persetujuan dengan selisih wajib alasan dan jumlah yang cocok (162.682333ms)
+[2026-12-27T08:31:19.667Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7ae error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.622Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f54 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:19.729Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7af error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ persetujuan harus untuk versi terkini dan tercatat di histori (135.351625ms)
-[2026-12-27T08:27:08.696Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f57 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ persetujuan harus untuk versi terkini dan tercatat di histori (156.483ms)
+[2026-12-27T08:31:20.237Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7b2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.715Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f58 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.285Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7b3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.733Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f59 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.318Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7b4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.783Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f5c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.382Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7b7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.805Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f5d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.405Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7b8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.826Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f5e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.430Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7b9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ tolak dan batal: hanya pemilik, wajib catatan (222.699292ms)
-[2026-12-27T08:27:08.884Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f62 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ tolak dan batal: hanya pemilik, wajib catatan (732.724292ms)
+[2026-12-27T08:31:20.518Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7bd error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.901Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f63 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.539Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7be error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.919Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f64 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.555Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7bf error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.939Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f65 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.573Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.957Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f66 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.595Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c1 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.974Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f67 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.613Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:08.989Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f68 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.630Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.002Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f69 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.642Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'delete' @ L92
-[2026-12-27T08:27:09.032Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f6b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.692Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.048Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f6c error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.716Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c7 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.062Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f6d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.735Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.077Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f6e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.754Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7c9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.092Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f6f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.771Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7ca error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.110Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f70 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.789Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7cb error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.124Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f71 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.806Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7cc error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.133Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f72 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.818Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7cd error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'delete' @ L92
-[2026-12-27T08:27:09.178Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f75 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.869Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7d0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.209Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f77 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.901Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7d2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.239Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f79 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:20.933Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7d4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, false for 'create' @ L97, evaluation error at L98:32 for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ tim dan dapur tidak bisa mengubah persetujuan, status akhir, atau histori (413.297375ms)
-[2026-12-27T08:27:09.297Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f7d error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ tim dan dapur tidak bisa mengubah persetujuan, status akhir, atau histori (490.702125ms)
+[2026-12-27T08:31:21.000Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7d8 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.313Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f7e error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.017Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7d9 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.327Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f7f error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.040Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7da error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, Property lpdh is undefined on object. for 'update' @ L98
-[2026-12-27T08:27:09.344Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f80 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.060Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7db error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, evaluation error at L98:32 for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ metadata dokumen tidak bisa diubah tanpa versi baru (100.59125ms)
-[2026-12-27T08:27:09.405Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f85 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ metadata dokumen tidak bisa diubah tanpa versi baru (130.110708ms)
+[2026-12-27T08:31:21.144Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e0 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L109, evaluation error at L111:32 for 'create' @ L111, false for 'create' @ L115, false for 'update' @ L109, evaluation error at L111:32 for 'update' @ L111, false for 'update' @ L115, false for 'update' @ L109, false for 'update' @ L111, false for 'update' @ L115
-[2026-12-27T08:27:09.416Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f86 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.158Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e1 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L109, evaluation error at L111:32 for 'create' @ L111, false for 'create' @ L115, false for 'update' @ L109, evaluation error at L111:32 for 'update' @ L111, false for 'update' @ L115, false for 'update' @ L109, false for 'update' @ L111, false for 'update' @ L115
-[2026-12-27T08:27:09.428Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f87 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.168Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e2 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L109, evaluation error at L111:32 for 'create' @ L111, false for 'create' @ L115, false for 'update' @ L109, evaluation error at L111:32 for 'update' @ L111, false for 'update' @ L115, false for 'update' @ L109, false for 'update' @ L111, false for 'update' @ L115
-[2026-12-27T08:27:09.437Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f88 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.181Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e3 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L109, false for 'create' @ L111, false for 'create' @ L115, false for 'update' @ L109, false for 'update' @ L111, false for 'update' @ L115
-[2026-12-27T08:27:09.450Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f89 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.196Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e4 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'delete' @ L109
-[2026-12-27T08:27:09.461Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f8a error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.215Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e5 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L109, false for 'create' @ L111, false for 'create' @ L115, false for 'update' @ L109, false for 'update' @ L111, false for 'update' @ L115
-[2026-12-27T08:27:09.471Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f8b error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.225Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7e6 error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'delete' @ L109
-✔ file: asli tidak bisa ditimpa, hasil bertanda tangan hanya ditulis pemilik (140.164083ms)
-[2026-12-27T08:27:09.547Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f92 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+✔ file: asli tidak bisa ditimpa, hasil bertanda tangan hanya ditulis pemilik (177.442917ms)
+[2026-12-27T08:31:21.319Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7ed error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, evaluation error at L97:32 for 'create' @ L97, false for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, evaluation error at L97:32 for 'update' @ L97, false for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-[2026-12-27T08:27:09.558Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x72123f93 error. Code: 7 Message: 7 PERMISSION_DENIED: 
+[2026-12-27T08:31:21.332Z]  @firebase/firestore: Firestore (10.14.1): GrpcConnection RPC 'Write' stream 0x2d42e7ee error. Code: 7 Message: 7 PERMISSION_DENIED: 
 false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, evaluation error at L97:32 for 'create' @ L97, false for 'create' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, evaluation error at L97:32 for 'update' @ L97, false for 'update' @ L98, false for 'update' @ L92, false for 'update' @ L95, false for 'update' @ L96, false for 'update' @ L97, false for 'update' @ L98
-✔ indeks hari: status akhir hanya dari pemilik, satu hari per tulis (72.449334ms)
-✔ alur penuh: dapur unggah 4, pemilik setujui selisih, dapur unduh, unggah ulang, tolak (312.45225ms)
+✔ indeks hari: status akhir hanya dari pemilik, satu hari per tulis (82.817583ms)
+✔ alur penuh: dapur unggah 4, pemilik setujui selisih, dapur unduh, unggah ulang, tolak (311.051667ms)
+ℹ LULUS 1: dapur mengunggah empat dokumen
+ℹ LULUS 2: persetujuan selisih tanpa alasan ditolak, data tidak berubah
+ℹ LULUS 3: pemilik menyetujui selisih dengan alasan
+ℹ LULUS 4: dapur mengambil empat hasil bertanda tangan
+ℹ LULUS 5: unggah ulang menggugurkan persetujuan
+ℹ LULUS 6: pemilik menolak dengan catatan
 ℹ tests 11
 ℹ suites 0
 ℹ pass 11
@@ -121,7 +127,7 @@ false for 'create' @ L92, false for 'create' @ L95, false for 'create' @ L96, ev
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3790.105958
+ℹ duration_ms 4335.683791
 ✔  Script exited successfully (code 0)
 i  emulators: Shutting down emulators.
 i  firestore: Stopping Firestore Emulator

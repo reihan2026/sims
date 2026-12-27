@@ -52,7 +52,7 @@ Firebase.
   `GAGAL` di halaman dan judul tab. Perlu internet untuk pdf.js dan pdf-lib.
 - `?peran=dapur&kasus=alur` adalah alur yang sama secara manual.
 
-Hasil pengujian yang sudah ada dan yang masih kurang: `docs/bgn-validation.md`.
+Hasil pengujian terkini dan yang belum diuji: `docs/bgn-validation.md`.
 
 ## Rilis
 

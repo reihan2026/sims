@@ -1,25 +1,73 @@
-# Validasi BGN putaran pertama
+# Validasi Dokumen BGN
 
-Koordinator menjalankan pada commit f662231, 27 Desember 2026:
-- node --test tests/bgn/app.test.js: 10/10 lulus (juga diulang reviewer).
-- Firestore Emulator demo-sims-bgn, firebase-tools 13, Java Temurin 21, node --test rules.test.js: 11/11 lulus, exit script 0. Tidak memakai database produksi.
-- Browser nyata pada tests/bgn/preview.html?peran=pemilik&kasus=modal: tombol persetujuan dan input alasan terlihat. Menekan Setujui dengan alasan kosong memunculkan alert wajib alasan.
-- Browser nyata pada ?peran=dapur&kasus=setuju: terlihat empat tombol unduh bertanda tangan, alasan selisih, dan tombol unduh empat dokumen. Tombol persetujuan pemilik tidak dirender.
+Semua pengujian memakai data sintetis. **Status rules produksi: belum
+terverifikasi**, dan deployment-nya di luar cakupan brief.
 
-## Putaran kedua
+## Hasil terkini (27 Desember 2026)
 
-`js/bgn.js` dan rules v2 tidak berubah sejak f662231, jadi keluaran emulator di `docs/bgn-emulator-result.txt` tetap berlaku untuk rules itu. Tes dan pratinjau berubah setelahnya, dan versi barunya belum dijalankan karena lingkungan pengeditan tidak punya shell atau browser:
+| Pemeriksaan | Dijalankan oleh | Hasil |
+|---|---|---|
+| `node --test tests/bgn/app.test.js` | reviewer | 11/11 lulus |
+| `rules.test.js` di Firestore Emulator `demo-sims-bgn`, dengan `alur.js` | koordinator | 11/11 lulus, exit 0 |
+| Browser `preview.html?peran=dapur&kasus=alur&auto=1` | koordinator | 11/11 langkah LULUS |
 
-| Bukti | Status |
-|---|---|
-| `node --test tests/bgn/app.test.js` (kini 11 tes) | belum dijalankan |
-| Emulator dengan alur di `tests/bgn/alur.js` (11 tes, LULUS 1–6, keluaran ke `tests/bgn/hasil-rules.tap`) | belum dijalankan; log yang ada berasal dari versi sebelumnya |
-| Browser `preview.html?peran=dapur&kasus=alur&auto=1`: unggah empat PDF sampai unduh | belum dijalankan; unggah empat dokumen lewat browser belum punya bukti lain |
+Reviewer tidak bisa mengulang emulator dan browser karena batasan sandbox-nya.
 
-Catatan log emulator: sebagian penolakan pemilik memuat `maximum of 1000 expressions`. Persetujuan yang sah lulus, baik di tes tersendiri maupun lewat batch aplikasi, dan contoh yang hanya berbeda di alasan kosong ditolak. Artinya penolakan itu memang karena alasannya. Namun rules v2 dekat dengan batas ini, jadi setiap penambahan syarat harus diuji ulang di emulator.
+## Emulator: rules ditegakkan
 
-## Cakupan putaran pertama
+Keluaran lengkap: `docs/bgn-emulator-result.txt`. Log ini berasal dari suite yang
+memakai `alur.js` dan menggantikan log putaran pertama. Tes "alur penuh" menjalankan
+`js/bgn.js` asli terhadap rules v2; hanya pembacaan PDF yang ditiru:
 
-Bukti ini berlaku untuk commit tersebut. Perubahan berikutnya perlu pengujian sesuai dampaknya. Rules produksi belum diverifikasi atau dideploy. Browser menggunakan fixture sintetis dan tidak menguji pemrosesan PDF asli.
-- Browser nyata tim/siap: tombol Upload dan empat dokumen terlihat; bagian persetujuan menampilkan Menunggu persetujuan pemilik, tanpa tombol setujui/tolak.
-- Keluaran lengkap emulator ulang tersedia di docs/bgn-emulator-result.txt (11 lulus, 0 gagal, script exit 0).
+1. Dapur mengunggah empat dokumen.
+2. Persetujuan selisih tanpa alasan ditolak dan data tidak berubah.
+3. Pemilik menyetujui selisih dengan alasan.
+4. Dapur mengambil empat hasil bertanda tangan.
+5. Unggah ulang menggugurkan persetujuan.
+6. Pemilik menolak dengan catatan.
+
+Pada langkah 2 aplikasi menolak sebelum menulis ke server. Penolakan alasan kosong
+oleh rules dibuktikan tes "persetujuan dengan selisih wajib alasan dan jumlah yang
+cocok".
+
+Sebagian penolakan pemilik di log memuat `maximum of 1000 expressions`. Tes itu
+menerima persetujuan yang sama jika alasannya diisi, jadi pembedanya memang alasan.
+Namun rules v2 dekat dengan batas ini: setiap penambahan syarat harus diuji ulang di
+emulator.
+
+## Browser: tampilan ketiga peran
+
+Alur memakai tombol dan input file aplikasi, PDF sintetis asli (pdf-lib), pembacaan
+dan render pdf.js, serta database memori. Rules tidak ditegakkan di sini.
+
+| # | Peran | Yang diperiksa |
+|---|---|---|
+| 1 | dapur | empat PDF terunggah dan dikenali, status Ada selisih |
+| 2 | dapur | tidak ada tombol persetujuan |
+| 3 | tim | ada upload, tidak ada tombol persetujuan |
+| 4 | pemilik | tombol setujui dan tolak tampil |
+| 5 | pemilik | modal selisih menampilkan kolom alasan dan empat halaman PDF ter-render |
+| 6 | pemilik | alasan kosong ditolak, modal tetap terbuka, belum disetujui |
+| 7 | pemilik | persetujuan dengan alasan tersimpan |
+| 8 | dapur | alasan selisih terlihat, tetap tanpa tombol persetujuan |
+| 9 | dapur | empat PDF bertanda tangan terunduh dengan header PDF valid |
+| 10 | dapur | unggah ulang menggugurkan persetujuan dan unduhan |
+| 11 | dapur | catatan penolakan pemilik terlihat |
+
+Percobaan pertama gagal karena pemeriksaan teks peka huruf besar, sedangkan CSS
+mengubah kapitalisasi. Helper di `preview-alur.js` diperbaiki, lalu semua langkah lulus.
+
+## Perubahan setelah pengujian
+
+`kasus=modal` dihapus dari `preview.html` karena memakai PDF kosong dan mematikan
+render; langkah 5 dan 6 di atas menggantikannya. `preview-alur.js`, `js/bgn.js`,
+rules, dan suite emulator tidak ikut berubah. Halaman pratinjau belum dibuka lagi
+setelah penghapusan ini.
+
+## Belum diuji
+
+- Rules yang aktif di produksi dan ketiga akun asli.
+- PDF asli dari Excel atau aplikasi BGN pada putaran ini; hanya PDF sintetis.
+- Browser dan rules bersama-sama dalam satu alur; keduanya diuji terpisah.
+
+Langkah rilis dan rollback: `docs/bgn-rules.md`.

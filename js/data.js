@@ -521,6 +521,7 @@ function compressImageForStore(dataUrl){
 // Melempar error kalau gagal simpan (mis. file > batas Firestore) — pemanggil WAJIB await + tangani,
 // dan jangan set file_key sebelum ini sukses. Cache diisi hanya setelah tersimpan.
 const saveFile=async(key,dataUrl)=>{
+  _cekRestore(); // restore menulis lampiran yang sama
   if(_currentUser){
     if(typeof dataUrl==='string'&&dataUrl.length>1000*1024)
       throw new Error('File terlalu besar ('+Math.round(dataUrl.length/1024)+' KB, maksimal ~1 MB). Coba foto/scan dengan resolusi lebih kecil.');
@@ -535,27 +536,4 @@ const loadFile=async(key)=>{
   catch(e){console.error('loadFile:',e);}
   return null;
 };
-async function backupData(){
-  // log & arsip_* wajib ikut: tanpa log jejak audit hilang saat restore, tanpa
-  // arsip_ringkas laporan periode terarsip jadi kosong setelah restore.
-  // Sejak 2026-12-22 konsumsi arsip (sims/akons_*) dan log lama (sims/log_*)
-  // ada di dokumen terpisah — ikut dibaca ke backup sebagai akons & log_lama.
-  const akons={},log_lama={};
-  try{
-    for(const p of Object.keys(_cache.arsip_ringkas||{})){
-      if(!(_cache.arsip_ringkas[p]||{}).kons_ver)continue;
-      const s=await db.collection('sims').doc('akons_'+p).get();if(s.exists)akons[p]=s.data();
-    }
-    const si=await db.collection('sims').doc('log_idx').get();
-    for(const b of ((si.exists&&si.data().bulan)||[])){
-      const s=await db.collection('sims').doc('log_'+b).get();if(s.exists)log_lama[b]=s.data().entries||[];
-    }
-  }catch(e){
-    console.error('backup dokumen tambahan:',e);
-    if(!confirm('Konsumsi arsip / log lama gagal dibaca ('+e.message+').\n\nTetap download backup tanpa keduanya?'))return;
-  }
-  const data={akons,log_lama,po:getPOs(),invv:getInvV(),invd:getInvD(),pov:getPOVs(),rek:getReks(),vendor_saya:getVendorSaya(),master:getMaster(),log:_cache.log||[],arsip_ringkas:_cache.arsip_ringkas||{},arsip_idx:_cache.arsip_idx||[],periode:getPeriode(),users:_cache.users||{},ctr_invv:_cache.ctr_invv,ctr_invd:_cache.ctr_invd,ctr_pov:_cache.ctr_pov,exported:new Date().toISOString(),ver:'8'};
-  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='SIMS-backup-'+today()+'.json';a.click();localStorage.setItem('sims_last_backup',new Date().toISOString());showToast('Backup berhasil didownload!');
-}
-// restoreData() ada di js/restore.js
+// backupData() ada di js/cadangan.js, restoreData() di js/restore.js

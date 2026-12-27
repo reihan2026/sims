@@ -27,16 +27,53 @@ let _currentUser={uid:'uji',email:'penguji@example.test'};
 <script src="../js/gabung.js"></script>
 <script src="../js/data.js"></script>
 <script src="../js/misc.js"></script>
+<script src="../js/cadangan.js"></script>
 <script src="../js/restore.js"></script>
 <script>
 const lengkap=()=>JSON.stringify(backupSintetis());
 const ubahan=f=>()=>{const b=backupSintetis();f(b);return JSON.stringify(b);};
+const versi9=async()=>JSON.stringify(await backupVersi9Sintetis());
+// Server yang masih punya paraf dan PDF bertanda tangan (tidak dibawa backup biasa)
+const serverV9=ubah=>()=>{
+  const s=serverSintetis(),l=serverLengkapSintetis();
+  Object.keys(l).filter(k=>/^sims_files\/(paraf_|.*_ttd_\d+$)/.test(k)).forEach(k=>{s[k]=l[k];});
+  if(ubah)ubah(s,l);
+  return s;
+};
+const serverPdfRusak=serverV9((s,l)=>{
+  const k='sims_files/bgn_'+l.bgn_h_20260105.docs.lpdh.key;
+  s.bgn_h_20260105=l.bgn_h_20260105;s[k+'_0']=l[k+'_0'];s[k+'_1']={d:'XX',i:1,n:2};
+});
+const serverHariLain=serverV9(s=>{tambahHariBgnSintetis(s);});
+const serverGambarRusak=()=>{const s=serverLengkapSintetis();s['sims_files/invv_V1'].data=pngTerpotongSintetis();return s;};
+const serverGanda=()=>{const s=serverLengkapSintetis();s['sims_arsip/2026-01'].po.push(s.data.po[0]);return s;};
 // set/get   : kait kegagalan sekali pakai [dokumen, hasil | syarat isi]
 // ringkas   : pesan yang harus terlihat sebelum konfirmasi
 // tolak     : pesan penolakan; tombol restore harus tersembunyi
-// gagal     : pesan setelah percobaan pertama; terkunci = simpan tetap ditahan
+// gagal     : pesan setelah percobaan pertama; terkunci = simpan tetap ditahan;
+//             utamaBerganti = gagalnya sesudah data utama tertulis
+// kurang    : selesai tetapi belum lengkap: pesan laporan berkas, tanpa reload otomatis
+// server    : isi awal server tiruan kalau bukan serverSintetis()
+// berkas    : buka PNG dan PDF hasil pemulihan (PDF memakai pdf.js dari CDN, versi yang sama dengan SIMS)
+// backup    : lewat tombol "⬇ Backup": {nama: pola nama file, dialog: pesan alert, lengkap}
 const SKENARIO={
   sukses:{nama:'Backup lengkap',isi:lengkap,ringkas:[/Januari 2026/,/v8/,/PO aktif/,/Tidak termasuk dalam backup/]},
+  versi9:{nama:'Backup versi 9',isi:versi9,server:serverV9(),berkas:true,
+    ringkas:[/v9/,/Arsip PO\s+1 PO · 2 invoice · 1 periode/,/Lampiran & PDF\s+12 berkas/,/Batch Kopra\s+1 batch · 2 transfer/,/Dokumen BGN\s+1 hari/,/Gambar tanda tangan pemilik/,/5 berkas paraf\/PDF bertanda tangan/]},
+  versi9kurang:{nama:'Versi 9 ke server kosong',isi:versi9,berkas:true,ringkas:[/v9/],
+    kurang:[/BELUM LENGKAP/,/paraf_M1 tidak ada di backup maupun di server/,/lpdh_v1_ttd_0 tidak ada/]},
+  versi9rusak:{nama:'PDF BGN di server rusak',isi:versi9,server:serverPdfRusak,ringkas:[/v9/],
+    kurang:[/BELUM LENGKAP/,/BGN 2026-01-05 lpdh: isi PDF di server rusak/,/tidak ditimpa/]},
+  versi9hari:{nama:'PDF hari BGN lain di server hilang',isi:versi9,server:serverHariLain,ringkas:[/v9/],
+    kurang:[/BELUM LENGKAP/,/BGN 2026-01-06 lpdh: berkas bgn_20260106_lpdh_v1_\w+_0 tidak ada di backup maupun di server/]},
+  versi9gagal:{nama:'Arsip versi 9 gagal 1x',isi:versi9,server:serverV9(),berkas:true,set:['sims_arsip/2026-01','tolak'],terkunci:true,utamaBerganti:true,
+    gagal:[/Data utama sudah dipulihkan, tetapi dokumen lain belum selesai/,/sims_arsip\/2026-01\) — penulisan ditolak/]},
+  backup:{nama:'Tombol Backup',server:serverLengkapSintetis,ringkas:[/v9/,/12 berkas/,/1 batch · 2 transfer/,/1 hari/],
+    backup:{nama:/^SIMS-backup-\d{4}-\d{2}-\d{2}\.json$/,toast:/2 PO, 12 berkas, 1 batch Kopra, 1 hari BGN/,lengkap:true}},
+  backupganda:{nama:'Tombol Backup, PO ganda',server:serverGanda,ringkas:[/v9/,/Backup ini TIDAK lengkap/,/terhitung dua kali/],
+    backup:{nama:/^SIMS-backup-TIDAK-LENGKAP-/,toast:/TIDAK lengkap/,dialog:/aktif sekaligus arsip.*PO-UJI-1/,lengkap:false}},
+  backuprusak:{nama:'Tombol Backup, gambar terpotong',server:serverGambarRusak,ringkas:[/v9/,/Backup ini TIDAK lengkap/,/invv_V1/],
+    backup:{nama:/^SIMS-backup-TIDAK-LENGKAP-/,toast:/TIDAK lengkap/,dialog:/invv_V1 — Invoice vendor INV-V-001 \(isi tidak sah\)/,lengkap:false}},
   lama:{nama:'Backup lama',isi:()=>JSON.stringify(backupLamaSintetis()),ringkas:[/tanpa nomor versi/,/data sekarang dipertahankan/]},
   rusak:{nama:'JSON rusak',isi:()=>'{"po":[',tolak:[/JSON rusak/,/Tidak ada data yang diubah/]},
   relasi:{nama:'Relasi putus',isi:ubahan(b=>{b.invv[0].po_id='HILANG';}),tolak:[/merujuk PO yang tidak ada/]},
@@ -59,7 +96,15 @@ function pasangKait(s){
   palsu.saatSet=id=>{if(s.set&&id===s.set[0]&&sekali){sekali=false;return s.set[1];}};
   palsu.saatGet=(id,isi)=>{if(s.get&&id===s.get[0]&&sekali&&s.get[1](isi)){sekali=false;return'tolak';}};
 }
-function pilihSkenario(n){pasangKait(SKENARIO[n]);_rsBuka(SKENARIO[n].isi(),'sintetis-'+n+'.json');}
+function pasangServer(n){
+  palsu.dok.clear();
+  Object.entries((SKENARIO[n].server||serverSintetis)()).forEach(([id,isi])=>palsu.dok.set(id,isi));
+}
+async function pilihSkenario(n){
+  const s=SKENARIO[n];pasangServer(n);pasangKait(s);
+  if(s.backup)await backupData();
+  else _rsBuka(await s.isi(),'sintetis-'+n+'.json');
+}
 
 // ===== PEMERIKSAAN HASIL RENDER =====
 async function sampai(fn,apa){
@@ -69,7 +114,7 @@ async function sampai(fn,apa){
 // Terlihat = punya ukuran, di dalam layar, dan benar-benar elemen teratas di
 // titik tengahnya (jadi bisa diklik, tidak tertutup elemen lain).
 function terlihat(id){
-  const e=el(id),r=e.getBoundingClientRect();
+  const e=typeof id==='string'?el(id):id,r=e.getBoundingClientRect();
   if(!r.width||!r.height)return false;
   const x=r.left+r.width/2,y=r.top+r.height/2;
   return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(x,y));
@@ -95,10 +140,10 @@ function periksa(tahap,pesan,tombol,gagal){
 // Lewat tombol "⬆ Restore" asli: hanya dialog pemilih file milik sistem yang
 // diganti; restoreData(), FileReader, dan event change tetap berjalan.
 async function pilihFileLewatTombol(n){
-  const asli=HTMLInputElement.prototype.click;
+  const asli=HTMLInputElement.prototype.click,isi=await SKENARIO[n].isi();
   HTMLInputElement.prototype.click=function(){
     if(this.type!=='file')return asli.call(this);
-    const dt=new DataTransfer();dt.items.add(new File([SKENARIO[n].isi()],'sintetis-'+n+'.json',{type:'application/json'}));
+    const dt=new DataTransfer();dt.items.add(new File([isi],'sintetis-'+n+'.json',{type:'application/json'}));
     this.files=dt.files;this.dispatchEvent(new Event('change'));
   };
   try{el('tombol-asli').querySelector('[onclick="restoreData()"]').click();}
@@ -106,8 +151,59 @@ async function pilihFileLewatTombol(n){
   await sampai(()=>el('modal-restore').classList.contains('open'),'modal terbuka');
 }
 async function klikJalan(){el('restore-jalan').click();await sampai(()=>!_rsJob.jalan,'restore selesai');}
+// Berkas dibaca dari server tiruan SESUDAH restore, lalu benar-benar dibuka.
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+async function bukaBerkas(gagal){
+  const isi=id=>palsu.dok.get('sims_files/'+id)||{};
+  const lebar=url=>new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth);i.onerror=()=>r(0);i.src=url||'data:,';});
+  for(const id of ['nota_I1','invv_V1','kop_M1'])if(await lebar(isi(id).data)!==8)gagal.push('gambar '+id+' tidak bisa dibuka');
+  // Contoh gambar di tes otomatis harus dinilai sama oleh browser
+  if(await lebar(jpegSintetis())!==8)gagal.push('JPEG sintetis tidak bisa dibuka');
+  if(await lebar(pngTerpotongSintetis()))gagal.push('PNG terpotong ternyata bisa dibuka');
+  await new Promise((ya,tidak)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=ya;s.onerror=()=>tidak(new Error('pdf.js tidak termuat (butuh internet), PDF belum diperiksa'));document.head.appendChild(s);});
+  pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
+  const pdf=[['INV-V-002 sintetis',(isi('invv_VX').data||'').split(',')[1]||''],
+    ...Object.entries(palsu.dok.get('bgn_h_20260105').docs).map(([j,x])=>['BGN '+j+' 2026-01-05',[...Array(x.n)].map((_,i)=>isi('bgn_'+x.key+'_'+i).d).join('')])];
+  for(const [harap,b64] of pdf){
+    let teks='';
+    try{
+      const d=await pdfjsLib.getDocument({data:Uint8Array.from(atob(b64),c=>c.charCodeAt(0))}).promise;
+      teks=(await (await d.getPage(1)).getTextContent()).items.map(i=>i.str).join('');
+    }catch(e){teks='galat: '+e.message;}
+    if(teks!==harap)gagal.push('PDF "'+harap+'" tidak terbaca ('+teks+')');
+  }
+  bukti.push('berkas dibuka: 3 PNG, '+pdf.length+' PDF');
+}
+// Lewat tombol "⬇ Backup" asli; hanya unduhan, alert, dan confirm yang ditangkap.
+// Hasil unduhannya lalu dibuka lagi lewat Restore.
+async function ujiBackup(s){
+  const gagal=[],unduh=[],dialog=[],asli=HTMLAnchorElement.prototype.click,tombol=el('tombol-asli').querySelector('[onclick="backupData()"]');
+  const cek=(ok,apa)=>{if(!ok)gagal.push('backup: '+apa);};
+  window.alert=t=>{dialog.push(t);};window.confirm=t=>{dialog.push(t);return false;};
+  HTMLAnchorElement.prototype.click=function(){unduh.push({nama:this.download,url:this.href});};
+  try{
+    cek(terlihat(tombol),'tombol tidak terlihat atau tertutup');
+    tombol.click();
+    await sampai(()=>!_cdJalan,'backup selesai');
+  }finally{HTMLAnchorElement.prototype.click=asli;}
+  // Toast memakai pointer-events:none, jadi dinilai dari opasitas dan posisinya
+  await sampai(()=>getComputedStyle(el('toast')).opacity>0.9,'toast terlihat');
+  const t=el('toast').getBoundingClientRect(),x=s.backup;
+  cek(x.toast.test(el('toast').innerText)&&t.left>=0&&t.right<=innerWidth&&t.bottom<=innerHeight,'toast "'+el('toast').innerText+'"');
+  bukti.push('toast: "'+el('toast').innerText+'"',...dialog.map(d=>'dialog: "'+d+'"'));
+  cek(x.dialog?dialog.length===1&&x.dialog.test(dialog[0]):!dialog.length,'dialog '+JSON.stringify(dialog));
+  if(unduh.length!==1){cek(false,unduh.length+' file terunduh');return gagal;}
+  bukti.push('unduhan: '+unduh[0].nama);
+  cek(x.nama.test(unduh[0].nama),'nama file '+unduh[0].nama);
+  const teks=await (await fetch(unduh[0].url)).text();
+  cek(JSON.parse(teks).manifest.lengkap===x.lengkap,'manifest.lengkap');
+  _rsBuka(teks,unduh[0].nama);
+  periksa('ringkasan hasil backup',s.ringkas,{jalan:'Ganti data dengan backup ini',batal:'Batal'},gagal);
+  return gagal;
+}
 // tahap: 'ringkas' | 'jalan' | 'ulang' — berhenti di tahap itu supaya tampilannya bisa dilihat
 async function ujiSkenario(n,tahap){
+  if(SKENARIO[n].backup)return ujiBackup(SKENARIO[n]);
   const s=SKENARIO[n],gagal=[],awal=JSON.stringify(palsu.dok.get('data')),jumlahSet=()=>palsu.jurnal.filter(j=>j.op==='set').length;
   _rsJedaMuat=400;pasangKait(s);
   await pilihFileLewatTombol(n);
@@ -118,19 +214,31 @@ async function ujiSkenario(n,tahap){
   await klikJalan();
   if(s.gagal){
     periksa('kegagalan',s.gagal,s.terkunci?{jalan:'Coba lagi',muat:'Muat ulang halaman'}:{jalan:'Coba lagi',batal:'Batal'},gagal);
-    if(JSON.stringify(palsu.dok.get('data'))!==awal)gagal.push('data utama berubah padahal gagal');
+    if(!s.utamaBerganti&&JSON.stringify(palsu.dok.get('data'))!==awal)gagal.push('data utama berubah padahal gagal');
     await tunda(600);if(muatUlang)gagal.push('halaman dimuat ulang padahal gagal');
     if(tahap==='jalan')return gagal;
     await klikJalan();
   }
-  periksa('sukses',[/Restore berhasil dan sudah diverifikasi di server/],{muat:'Muat ulang halaman'},gagal);
-  if(muatUlang)gagal.push('reload mendahului pesan sukses');
+  if(s.kurang){
+    periksa('belum lengkap',s.kurang,{muat:'Muat ulang halaman'},gagal);
+    if(/Restore berhasil/i.test(el('restore-body').innerText))gagal.push('disebut berhasil padahal belum lengkap');
+    await tunda(600);if(muatUlang)gagal.push('reload otomatis sebelum daftar sempat dibaca');
+    if(s.server===serverPdfRusak){
+      const k=palsu.dok.get('bgn_h_20260105').docs.lpdh.key;
+      if(palsu.dok.get('sims_files/bgn_'+k+'_1').d!=='XX')gagal.push('PDF di server ditimpa');
+    }
+    el('restore-muat').click();
+  }else{
+    periksa('sukses',[/Restore berhasil dan sudah diverifikasi di server/],{muat:'Muat ulang halaman'},gagal);
+    if(muatUlang)gagal.push('reload mendahului pesan sukses');
+  }
   await sampai(()=>muatUlang>0,'reload');
   const j=palsu.jurnal,iTulis=j.map(x=>x.op==='set'&&x.id==='data').lastIndexOf(true);
   const iBaca=j.findIndex((x,i)=>i>iTulis&&x.op==='get'&&x.id==='data'&&x.sumber==='server');
   bukti.push('urutan: '+j.slice(iTulis).map(x=>[x.op,x.id,x.sumber].filter(Boolean).join(' ')).join(' → '));
   if(iBaca<0||j.findIndex(x=>x.op==='reload')<iBaca)gagal.push('reload terjadi sebelum verifikasi server');
   if(palsu.dok.get('data').log.filter(l=>l.action==='restore_backup').length!==1)gagal.push('entri log restore tidak tepat satu');
+  if(s.berkas)await bukaBerkas(gagal);
   return gagal;
 }
 
@@ -140,7 +248,7 @@ async function ujiSkenario(n,tahap){
 function bukaBukti(){
   const daftar=[];
   Object.entries(SKENARIO).forEach(([n,s])=>{
-    daftar.push(...(s.tolak?[[n,'ringkas']]:s.gagal?[[n,'jalan'],[n,'ulang']]:[[n,'ringkas'],[n,'jalan']]));
+    daftar.push(...(s.tolak?[[n,'ringkas']]:s.backup?[[n,'jalan']]:s.gagal?[[n,'jalan'],[n,'ulang']]:[[n,'ringkas'],[n,'jalan']]));
   });
   const layar=[['Desktop',1280,800],['Ponsel',390,844]],total=daftar.length*layar.length,hasil={};
   document.body.innerHTML='<div style="padding:16px"><h2 id="b-judul"></h2><table class="tbl" style="margin:10px 0"><thead><tr><th>Layar</th><th>Skenario</th><th>Tahap</th><th>Hasil</th><th>Bukti</th></tr></thead><tbody id="b-tabel"></tbody></table><div id="b-layar" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start"></div></div>';
@@ -183,10 +291,11 @@ el('unduh').href=URL.createObjectURL(new Blob([lengkap()],{type:'application/jso
     const asli=new DOMParser().parseFromString(html,'text/html');
     ['modal-restore','toast'].forEach(id=>document.body.appendChild(document.importNode(asli.getElementById(id),true)));
     el('tombol-asli').appendChild(document.importNode(asli.getElementById('sf-backup'),true));
+    if(SKENARIO[n])pasangServer(n);
     await loadAllData();
     catat('Siap');
     if(SKENARIO[n]&&uji)gagal=await ujiSkenario(n,uji);
-    else if(SKENARIO[n]){pilihSkenario(n);if(q.get('jalan'))await jalankanRestore();}
+    else if(SKENARIO[n]){await pilihSkenario(n);if(q.get('jalan'))await jalankanRestore();}
   }catch(e){
     gagal=[e.message];
     catat('Gagal: '+e.message+' — file:// butuh server lokal atau flag di tests/README.md');

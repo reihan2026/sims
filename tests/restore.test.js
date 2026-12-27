@@ -31,7 +31,7 @@ async function siapkan(awal,penyimpanan){
   js(`var palsu=buatFirestorePalsu(__awal===null?serverSintetis():JSON.parse(__awal));
     var db=palsu.db,firebase=palsu.firebase;
     let _currentUser={uid:'uji',email:'penguji@example.test'};`);
-  ['js/utils.js','js/gabung.js','js/data.js','js/misc.js','js/restore.js'].forEach(muat);
+  ['js/utils.js','js/gabung.js','js/data.js','js/misc.js','js/cadangan.js','js/restore.js'].forEach(muat);
   js(`var muatUlang=0;_rsMuatUlang=()=>{muatUlang++;palsu.jurnal.push({op:'reload'});};_rsBatasWaktu=80;_rsJedaMuat=5;`);
   await js('loadAllData()');
   const ambil=s=>{const x=js('JSON.stringify('+s+')');return x===undefined?undefined:JSON.parse(x);};
@@ -63,7 +63,8 @@ test('tipe, versi, dan relasi salah ditolak sebelum mutasi',async t=>{
     ['invv hilang',b=>{delete b.invv;return b;},/Bidang wajib/],
     ['po bukan daftar',b=>{b.po={};return b;},/harus berupa daftar/],
     ['bidang null',b=>{b.invd=null;return b;},/harus berupa daftar/],
-    ['versi lebih baru',b=>{b.ver='9';return b;},/lebih baru/],
+    ['versi lebih baru',b=>{b.ver='10';return b;},/lebih baru/],
+    ['versi 9 tanpa manifest',b=>{b.ver='9';return b;},/Manifest backup tidak ada/],
     ['versi bukan angka',b=>{b.ver='x';return b;},/versi backup tidak valid/],
     ['tanggal rusak',b=>{b.exported='kemarin';return b;},/Tanggal backup tidak valid/],
     ['id ganda',b=>{b.po.push(b.po[0]);return b;},/id ganda/],

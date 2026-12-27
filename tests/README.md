@@ -20,6 +20,10 @@ verifikasi. Uji cetak menjalankan `printInvDFormal` asli atas hasil restore
 tanpa logo) dan memeriksa HTML untuk jendela cetak dan PDF. Pembuatan berkas PDF oleh
 html2canvas/jsPDF dan dialog cetak browser tidak termasuk.
 
+Backup versi 9 (arsip, lampiran, Kopra, BGN), penyaringan rahasia, pemulihannya, dan
+alat `tools/backup` diuji dengan `node --test tests/cadangan.test.js`. Cakupan dan
+prosedurnya di `docs/backup-pemulihan.md`. Uji pemulihan pada Firestore Emulator dengan data sintetis memakai `tests/backup-emulator.js` sesuai langkah di dokumen tersebut.
+
 Interaksi restore dengan transaksi pembayaran (menunggu yang berjalan, menolak
 yang baru dan mengantre, `_dasar` setelah gagal, edit yang ditolak selama menunggu
 antrean atau pemuatan ulang data, tab lain setelah sukses) diuji
@@ -57,8 +61,13 @@ Pakai profil sementara, jangan profil harian:
 
 Ganti `--screenshot=...` dengan `--dump-dom` untuk mendapat tabel hasil sebagai teks.
 
-Bukti lengkap = `LULUS 36/36` (18 tahap × 2 layar). Catat hasil, tanggal, versi
-Chrome, dan commit di `docs/restore-validation.md`. Selama belum dijalankan,
+Skenario versi 9 memakai backup dari `buatCadangan` asli (arsip, lampiran, Kopra, BGN).
+Sesudah restore, PNG dan PDF di server tiruan dibuka sungguhan; PDF memakai pdf.js dari
+CDN yang sama dengan SIMS, jadi **butuh internet** (hanya mengunduh pustaka, tidak ada
+data yang dikirim). Tanpa internet, tahap itu dilaporkan GAGAL.
+
+Bukti lengkap = `LULUS 62/62` (31 tahap × 2 layar). Catat hasil, tanggal, versi
+Chrome, dan commit di `docs/backup-validation.md`. Selama belum dijalankan,
 tampilan belum boleh disebut terverifikasi.
 
 ### Satu per satu
@@ -70,6 +79,14 @@ restore.
 | --- | --- |
 | `?skenario=sukses` | Tanggal, tabel jumlah data, cakupan, tombol "Ganti data dengan backup ini" dan "Batal" |
 | `?skenario=sukses&jalan=1` | Kotak hijau terverifikasi, lalu "RELOAD dipanggil" |
+| `?skenario=versi9` | Baris Arsip PO, Lampiran & PDF, Kopra, BGN, dan daftar yang tidak termasuk |
+| `?skenario=versi9kurang&jalan=1` | "pemulihan BELUM LENGKAP", daftar paraf dan PDF bertanda tangan, hanya "Muat ulang halaman" |
+| `?skenario=versi9rusak&jalan=1` | "pemulihan BELUM LENGKAP", PDF lpdh rusak dan tidak ditimpa |
+| `?skenario=versi9hari&jalan=1` | "pemulihan BELUM LENGKAP", PDF BGN 2026-01-06 tidak ada walau harinya tidak dibawa backup |
+| `?skenario=versi9gagal&jalan=1` | Data utama sudah dipulihkan, arsip ditolak, "Coba lagi" dan "Muat ulang halaman" |
+| `?skenario=backup` | File backup terunduh dan toast berisi jumlahnya |
+| `?skenario=backupganda` | Peringatan backup tidak lengkap menyebut PO-UJI-1 |
+| `?skenario=backuprusak` | Peringatan backup tidak lengkap menyebut lampiran invv_V1 |
 | `?skenario=lama` | Peringatan tanpa versi, bidang "data sekarang dipertahankan" |
 | `?skenario=rusak` | Pesan JSON rusak, tanpa tombol restore |
 | `?skenario=relasi` | Invoice yang merujuk PO hilang, tanpa tombol restore |
@@ -81,6 +98,6 @@ restore.
 | `?skenario=utama&jalan=1` | Data utama tidak diubah, "Coba lagi" |
 | `?skenario=gantung&jalan=1` | Setelah ±2 detik: belum terverifikasi, "Muat ulang halaman" dan "Coba lagi" |
 
-Pada lima skenario terakhir, "Coba lagi" harus berhasil. Uji juga pemilih file:
+Pada lima skenario terakhir dan `versi9gagal`, "Coba lagi" harus berhasil. Uji juga pemilih file:
 klik "Unduh backup sintetis", lalu "⬆ Restore" dan pilih file itu. Periksa
 tampilan pada lebar desktop dan ponsel (±390 px).

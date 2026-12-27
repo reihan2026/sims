@@ -101,19 +101,37 @@ function _rsPeriksa(data,kini){
       }
       if(r.total!==undefined&&r.total!==null&&typeof r.total!=='number')galat.push(label+' '+nama(r,i)+': total bukan angka.');
       Object.entries(opsi.sub||{}).forEach(([s,angka])=>{
-        const a=r[s];if(a===undefined||a===null)return;
+        const a=r[s];if((a===undefined||a===null)&&opsi.wajib!==s)return;
         if(!Array.isArray(a)||a.some(x=>!_rsObj(x))){galat.push(label+' '+nama(r,i)+': "'+s+'" harus berupa daftar objek.');return;}
         if(angka&&a.some(x=>x[angka]!==undefined&&x[angka]!==null&&typeof x[angka]!=='number'))galat.push(label+' '+nama(r,i)+': nilai "'+s+'.'+angka+'" bukan angka.');
       });
     });
   };
-  baris('po',{id:true,sub:{items:''}});
+  // wajib: dipakai tanpa pengaman di banyak tempat (po.items.forEach dst.)
+  baris('po',{id:true,wajib:'items',sub:{items:''}});
   baris('invv',{id:true,sub:{items:'',payments:'jumlah',returs:'val',cashbacks:'jumlah'}});
   baris('invd',{id:true,sub:{items:'',payments:'jumlah'}});
-  baris('pov',{id:true,sub:{items:''}});
-  baris('rek',{id:true});baris('periode',{id:true});
-  baris('vendor_saya',{});baris('log',{});baris('arsip_idx',{});
-  if(data.master!==undefined)['dapur','vendor'].forEach(k=>{if(!Array.isArray(data.master[k]))galat.push('Master data: daftar "'+k+'" tidak ada atau bukan daftar.');});
+  baris('pov',{id:true,wajib:'items',sub:{items:''}});
+  baris('rek',{id:true,sub:{pengembalian:''}});baris('periode',{id:true});
+  baris('vendor_saya',{sub:{rekening:''}});baris('log',{});baris('arsip_idx',{});
+  if(data.master!==undefined){
+    const m=data.master,teks=x=>x===undefined||x===null||typeof x==='string'||typeof x==='number';
+    [['dapur',['kode','alamat','tlp']],['vendor',['kat','hp','catatan','cashback_pct']]].forEach(([k,bidang])=>{
+      if(!Array.isArray(m[k])){galat.push('Master data: daftar "'+k+'" tidak ada atau bukan daftar.');return;}
+      let tanpaNama=0;
+      m[k].forEach((r,i)=>{
+        const di='Master data: '+k+' baris '+(i+1);
+        if(k==='dapur'&&typeof r==='string'){if(!r.trim())tanpaNama++;return;} // format lama: nama dapur saja
+        if(!_rsObj(r)){galat.push(di+' bukan objek'+(k==='dapur'?' atau nama dapur':'')+'.');return;}
+        if(typeof r.nama!=='string')galat.push(di+': "nama" harus berupa teks.');
+        else if(!r.nama.trim())tanpaNama++;
+        bidang.forEach(b=>{if(!teks(r[b]))galat.push(di+': "'+b+'" harus berupa teks atau angka.');});
+      });
+      if(tanpaNama)ingat.push('Master data: '+tanpaNama+' '+k+' tanpa nama.');
+    });
+    if(m.kategori!==undefined&&m.kategori!==null&&(!Array.isArray(m.kategori)||m.kategori.some(x=>typeof x!=='string')))galat.push('Master data: "kategori" harus berupa daftar teks.');
+    if(!teks(m.catatan_vendor))galat.push('Master data: "catatan_vendor" harus berupa teks.');
+  }
   (data.periode||[]).forEach((p,i)=>{if(_rsObj(p)&&p.po_ids!==undefined&&!Array.isArray(p.po_ids))galat.push('Periode laporan '+nama(p,i)+': "po_ids" harus berupa daftar.');});
   const polaPeriode=/^\d{4}-\d{2}$/;
   Object.entries(data.arsip_ringkas||{}).forEach(([p,r])=>{
@@ -202,7 +220,7 @@ function _rsBuka(teks,namaFile){
   let data,hasil;
   try{data=JSON.parse(teks);}catch(e){hasil={galat:['File JSON rusak atau tidak lengkap: '+e.message],ingat:[],akons:[],logLama:[]};}
   if(!hasil)hasil=_rsPeriksa(data,_cache);
-  _rsJob={data,hasil,file:namaFile||'',sidik:_rsSidik(teks),utama:'aman',jalan:false,sukses:false,pesan:null,tertulis:[]};
+  _rsJob={data,hasil,file:namaFile||'',sidik:_rsSidik(teks),utama:'aman',jalan:false,sukses:false,pesan:null,dok:{}};
   _rsRender();
 }
 function _rsHitung(k,v){
@@ -215,14 +233,14 @@ function _rsKotak(warna,isi){
   const w={galat:['--dbg','--dbd','--dt'],ingat:['--wbg','--wb','--wt'],info:['--ibg','--ib','--it'],ok:['--abg','--ab','--at']}[warna];
   return`<div style="padding:9px 11px;background:var(${w[0]});border:1px solid var(${w[1]});border-radius:var(--r);font-size:12px;color:var(${w[2]});margin-bottom:10px;overflow-wrap:anywhere">${isi}</div>`;
 }
-function _rsDaftar(a){
-  return'<ul style="margin:5px 0 0;padding-left:18px">'+a.slice(0,20).map(x=>'<li>'+_acEsc(x)+'</li>').join('')+(a.length>20?'<li>… dan '+(a.length-20)+' lainnya</li>':'')+'</ul>';
+function _rsDaftar(a,maks=20){
+  return'<ul style="margin:5px 0 0;padding-left:18px">'+a.slice(0,maks).map(x=>'<li>'+_acEsc(x)+'</li>').join('')+(a.length>maks?'<li>… dan '+(a.length-maks)+' lainnya</li>':'')+'</ul>';
 }
 function _rsRender(){
   const j=_rsJob;if(!j)return;
   const {galat,ingat}=j.hasil,sah=!galat.length;
   let h='';
-  if(j.pesan)h+=_rsKotak(j.pesan.jenis,'<strong>'+_acEsc(j.pesan.judul)+'</strong>'+(j.pesan.isi?'<div style="margin-top:4px">'+_acEsc(j.pesan.isi)+'</div>':'')+(j.pesan.daftar&&j.pesan.daftar.length?_rsDaftar(j.pesan.daftar):''));
+  if(j.pesan)h+=_rsKotak(j.pesan.jenis,'<strong>'+_acEsc(j.pesan.judul)+'</strong>'+(j.pesan.isi?'<div style="margin-top:4px">'+_acEsc(j.pesan.isi)+'</div>':'')+(j.pesan.daftar&&j.pesan.daftar.length?_rsDaftar(j.pesan.daftar,Infinity):'')); // laporan dokumen tidak boleh terpotong
   if(!sah)h+=_rsKotak('galat','<strong>Backup tidak bisa dipulihkan. Tidak ada data yang diubah.</strong>'+_rsDaftar(galat));
   else{
     const d=j.data;
@@ -275,10 +293,32 @@ function _rsTulis(id,isi,opsi){
   const ref=db.collection('sims').doc(id);
   return _rsTunggu(()=>opsi?ref.set(isi,opsi):ref.set(isi),'menulis '+id);
 }
-async function _rsTulisAkons({p,ver,rows},utamaKini){
-  const id='akons_'+p,lama=await _rsBaca(id);
+// Status tiap operasi dokumen tambahan. Dicatat saat terjadi (bukan setelah
+// semuanya beres) dan bertahan antar-percobaan, supaya laporan kegagalan memuat
+// setiap dokumen yang sudah atau mungkin sudah berubah di server.
+const RESTORE_STATUS={
+  tidak_pasti:'dikirim, belum dikonfirmasi server (mungkin sudah tertulis)',
+  ditolak:'penulisan ditolak server, isinya belum dipastikan',
+  tertulis:'tertulis tetapi belum terverifikasi',
+  terverifikasi:'tertulis dan terverifikasi',
+  sama:'sudah sesuai backup, tidak ditulis ulang'
+};
+function _rsCatat(job,op,status){job.dok[op.kunci]={label:op.label,status};}
+function _rsSudahSesuai(job,op){
+  const d=job.dok[op.kunci];
+  _rsCatat(job,op,d&&d.status!=='sama'?'terverifikasi':'sama');
+}
+function _rsLaporanDok(job){return Object.values(job.dok).map(d=>d.label+' — '+RESTORE_STATUS[d.status]);}
+async function _rsTulisTambahan(job,op,id,isi,opsi){
+  _rsCatat(job,op,'tidak_pasti');
+  try{await _rsTulis(id,isi,opsi);}
+  catch(e){if(!e.tanpaKonfirmasi)_rsCatat(job,op,'ditolak');throw e;}
+  _rsCatat(job,op,'tertulis');
+}
+async function _rsTulisAkons(job,{p,ver,rows},utamaKini){
+  const id='akons_'+p,op={kunci:id,label:'Konsumsi arsip '+p+' ('+id+')'},lama=await _rsBaca(id);
   const cocok=d=>!!d&&d.ver===ver&&_rsKanon(d.rows||[])===_rsKanon(rows);
-  if(cocok(lama))return;
+  if(cocok(lama)){_rsSudahSesuai(job,op);return;}
   const isi={periode:p,ver,rows,n:rows.length,updated:new Date().toISOString()};
   // Dokumen utama belum berganti: simpan baris yang masih dirujuknya di prev
   const verKini=((utamaKini.arsip_ringkas||{})[p]||{}).kons_ver;
@@ -286,25 +326,31 @@ async function _rsTulisAkons({p,ver,rows},utamaKini){
     const pr=lama.ver===verKini?lama.rows:(lama.prev&&lama.prev.ver===verKini?lama.prev.rows:null);
     if(pr)isi.prev={ver:verKini,rows:pr};
   }
-  await _rsTulis(id,isi);
+  await _rsTulisTambahan(job,op,id,isi);
   if(!cocok(await _rsBaca(id)))throw new Error('Verifikasi '+id+' gagal — isi di server tidak sama dengan backup.');
+  _rsCatat(job,op,'terverifikasi');
 }
-async function _rsTulisLog(b,entri){
+async function _rsTulisLog(job,b,entri){
   const FV=firebase.firestore.FieldValue,id='log_'+b;
+  const op={kunci:id,label:'Log lama '+b+' ('+id+')'};
+  // log_idx dicatat per bulan: gagal di satu bulan tidak menutupi bulan yang sudah masuk
+  const opIdx={kunci:'log_idx:'+b,label:'Indeks log lama untuk '+b+' (log_idx)'};
   const kunci=l=>l.id?'id:'+l.id:_rsKanon(l);
   const punya=d=>new Set(((d||{}).entries||[]).map(kunci));
   const ada=punya(await _rsBaca(id)),baru=[];
   entri.forEach(l=>{const k=kunci(l);if(!ada.has(k)){ada.add(k);baru.push(l);}});
   if(baru.length){
-    await _rsTulis(id,{bulan:b,entries:FV.arrayUnion(...baru)},{merge:true});
+    await _rsTulisTambahan(job,op,id,{bulan:b,entries:FV.arrayUnion(...baru)},{merge:true});
     const cek=punya(await _rsBaca(id));
     if(!entri.every(l=>cek.has(kunci(l))))throw new Error('Verifikasi '+id+' gagal — sebagian entri tidak ada di server.');
-  }
+    _rsCatat(job,op,'terverifikasi');
+  }else _rsSudahSesuai(job,op);
   const idx=await _rsBaca('log_idx');
   if(!((idx||{}).bulan||[]).includes(b)){
-    await _rsTulis('log_idx',{bulan:FV.arrayUnion(b)},{merge:true});
+    await _rsTulisTambahan(job,opIdx,'log_idx',{bulan:FV.arrayUnion(b)},{merge:true});
     if(!(((await _rsBaca('log_idx'))||{}).bulan||[]).includes(b))throw new Error('Verifikasi log_idx gagal untuk '+b+'.');
-  }
+    _rsCatat(job,opIdx,'terverifikasi');
+  }else _rsSudahSesuai(job,opIdx);
 }
 // Entri log yang sama dipakai sampai restore file ini sukses, termasuk kalau
 // halaman dimuat ulang di antara dua percobaan (berlaku 24 jam).
@@ -319,7 +365,6 @@ function _rsEntriLog(job){
   return job.entri;
 }
 async function _rsEksekusi(job,lapor){
-  job.tertulis=[];
   lapor('Memeriksa data di server...');
   const kini=(await _rsBaca('data'))||{};
   if(!job.kini)job.kini=kini;
@@ -330,11 +375,11 @@ async function _rsEksekusi(job,lapor){
 
   for(const a of hasil.akons){
     lapor('Menulis konsumsi arsip '+a.p+'...');
-    await _rsTulisAkons(a,kini);job.tertulis.push('Konsumsi arsip '+a.p);
+    await _rsTulisAkons(job,a,kini);
   }
   for(const [b,entri] of hasil.logLama){
     lapor('Menulis log lama '+b+'...');
-    await _rsTulisLog(b,entri);job.tertulis.push('Log lama '+b);
+    await _rsTulisLog(job,b,entri);
   }
 
   lapor('Menulis data utama...');
@@ -396,11 +441,12 @@ async function jalankanRestore(){
   }catch(e){
     console.error('[SIMS] Restore gagal:',e);
     job.jalan=false;
-    const sudah=job.tertulis.length?' Dokumen tambahan berikut sudah tertulis; "Coba lagi" tidak akan menggandakannya:':'';
+    const daftar=_rsLaporanDok(job);
+    const sudah=daftar.length?' Status dokumen tambahan di bawah ini; "Coba lagi" tidak akan menggandakan isinya:':'';
     if(job.utama==='tidak-pasti')job.pesan={jenis:'galat',judul:'Restore belum terverifikasi — data utama di server mungkin sudah tergantikan.',
-      isi:e.message+' Penyimpanan dikunci supaya data lama tidak menimpa hasil restore. Klik "Coba lagi", atau muat ulang halaman untuk melihat isi server saat ini (perubahan yang belum tersimpan akan hilang).'+sudah,daftar:job.tertulis};
+      isi:e.message+' Penyimpanan dikunci supaya data lama tidak menimpa hasil restore. Klik "Coba lagi", atau muat ulang halaman untuk melihat isi server saat ini (perubahan yang belum tersimpan akan hilang).'+sudah,daftar};
     else{
-      job.pesan={jenis:'galat',judul:'Restore gagal — data utama di server tidak diubah oleh restore.',isi:e.message+sudah,daftar:job.tertulis};
+      job.pesan={jenis:'galat',judul:'Restore gagal — data utama di server tidak diubah oleh restore.',isi:e.message+sudah,daftar};
       _rsBukaKunci();
     }
     _rsRender();

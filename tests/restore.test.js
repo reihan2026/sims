@@ -71,14 +71,34 @@ test('tipe, versi, dan relasi salah ditolak sebelum mutasi',async t=>{
     ['invD tanpa PO tujuan',b=>{b.invd[0].po_id='HILANG';return b;},/merujuk PO/],
     ['konsumsi tidak utuh',b=>{b.akons['2026-01'].rows.pop();return b;},/tidak utuh/],
     ['kunci log berbahaya',b=>{b.log_lama={idx:[{id:'x'}]};return b;},/Log lama/],
-    ['array bersarang',b=>{b.po[0].items[0].x=[[1]];return b;},/tidak didukung/]
+    ['array bersarang',b=>{b.po[0].items[0].x=[[1]];return b;},/tidak didukung/],
+    ['PO tanpa items',b=>{delete b.po[0].items;return b;},/&quot;items&quot;|"items"/],
+    ['PO vendor tanpa items',b=>{b.pov=[{id:'PV1',no:'POV-1',po_id:'P1'}];return b;},/&quot;items&quot;|"items"/],
+    ['master dapur null',b=>{b.master.dapur=[null];return b;},/dapur baris 1 bukan objek/],
+    ['master dapur angka',b=>{b.master.dapur.push(7);return b;},/dapur baris 2 bukan objek/],
+    ['master dapur tanpa nama',b=>{b.master.dapur=[{kode:'K1'}];return b;},/dapur baris 1: .*nama/],
+    ['master dapur kode objek',b=>{b.master.dapur=[{nama:'A',kode:{}}];return b;},/dapur baris 1: .*kode/],
+    ['master vendor null',b=>{b.master.vendor=[null];return b;},/vendor baris 1 bukan objek/],
+    ['master vendor string',b=>{b.master.vendor=['Vendor'];return b;},/vendor baris 1 bukan objek/],
+    ['master vendor nama angka',b=>{b.master.vendor=[{nama:5}];return b;},/vendor baris 1: .*nama/],
+    ['master kategori berisi null',b=>{b.master.kategori=['Sayur',null];return b;},/kategori/]
   ];
   for(const [nama,ubah,pola] of kasus)await t.test(nama,async()=>{
-    const u=await siapkan();u.buka(ubah(u.backup()));
+    const u=await siapkan(),awal=u.ambil('Object.fromEntries(palsu.dok)');u.buka(ubah(u.backup()));
     assert.match(u.body(),pola);
+    assert.equal(u.el['restore-jalan'].style.display,'none');
     await u.jalan();
     assert.equal(u.tulis().length,0);
+    sama(u.ambil('Object.fromEntries(palsu.dok)'),awal);
   });
+});
+
+test('master format lama (dapur string, field opsional kosong) tetap diterima',async()=>{
+  const u=await siapkan(),b=u.lama();
+  b.master={dapur:['Dapur Lama',{nama:'Dapur Contoh',kode:'K1',alamat:null}],vendor:[{nama:'Vendor Contoh'}]};
+  u.buka(b);await u.jalan();
+  assert.equal(u.js('_rsJob.sukses'),true);
+  sama(u.dok('data').master,b.master);
 });
 
 test('ringkasan memuat tanggal, jumlah, cakupan, dan aman dari HTML',async()=>{
@@ -139,6 +159,58 @@ test('dokumen tambahan gagal: data utama utuh, dilaporkan, retry tanpa duplikasi
   assert.equal(u.js('muatUlang'),1);
   assert.deepEqual(u.dok('log_2026-01').entries.map(l=>l.id),['LA1','LA2']);
   assert.equal(logRestore(u).length,1);
+});
+
+test('indeks log ditolak: log yang sudah tersimpan tetap dilaporkan',async()=>{
+  const u=await siapkan();const awal=u.dok('data');
+  u.palsu.saatSet=id=>id==='log_idx'?'tolak':undefined;
+  u.buka(u.backup());await u.jalan();
+  sama(u.dok('data'),awal);
+  assert.equal(u.dok('log_2025-12').entries.length,1);
+  assert.match(u.body(),/\(log_2025-12\) — tertulis dan terverifikasi/);
+  assert.match(u.body(),/2025-12 \(log_idx\) — penulisan ditolak server/);
+  u.palsu.saatSet=null;await u.jalan();await tidur(20);
+  assert.equal(u.js('muatUlang'),1);assert.equal(logRestore(u).length,1);
+  assert.equal(u.dok('log_2025-12').entries.length,1);
+  assert.deepEqual(u.dok('log_idx').bulan.sort(),['2025-12','2026-01']);
+});
+
+test('verifikasi ditolak setelah tertulis: dilaporkan belum terverifikasi, tetap tercatat saat retry gagal',async()=>{
+  const kasus=[
+    ['akons_2026-01',d=>d&&d.ver==='kv-backup'],
+    ['log_2025-12',d=>!!d],
+    ['log_idx',d=>d&&d.bulan.includes('2025-12')]
+  ];
+  for(const [target,sudah] of kasus){
+    const u=await siapkan();const awal=u.dok('data');
+    u.palsu.saatGet=(id,isi)=>id===target&&sudah(isi)?'tolak':undefined;
+    u.buka(u.backup());await u.jalan();
+    assert.ok(sudah(u.dok(target)),target+' memang sudah berubah di server');
+    assert.ok(u.body().includes('('+target+') — tertulis tetapi belum terverifikasi'),target);
+    sama(u.dok('data'),awal);
+    // Percobaan kedua melewati dokumen itu (sudah sesuai) lalu gagal di data utama
+    u.palsu.saatGet=null;u.palsu.saatSet=id=>id==='data'?'tolak':undefined;await u.jalan();
+    assert.ok(u.body().includes('('+target+') — tertulis dan terverifikasi'),target);
+    u.palsu.saatSet=null;await u.jalan();await tidur(20);
+    assert.equal(u.js('muatUlang'),1);assert.equal(logRestore(u).length,1);
+    assert.equal(u.tulis().filter(j=>j.id===target).length,1,target+' tidak ditulis ulang');
+  }
+});
+
+test('dokumen tambahan tanpa konfirmasi dilaporkan mungkin sudah tertulis',async()=>{
+  const u=await siapkan();
+  u.palsu.saatSet=id=>id==='akons_2026-01'?'gantung':undefined;
+  u.buka(u.backup());await u.jalan();
+  assert.match(u.body(),/\(akons_2026-01\) — dikirim, belum dikonfirmasi server/);
+  assert.match(u.body(),/data utama di server tidak diubah/);
+});
+
+test('laporan dokumen tidak dipotong walau lebih dari 20',async()=>{
+  const u=await siapkan(),b=u.backup();
+  for(let i=0;i<24;i++){const p=(2020+Math.floor(i/12))+'-'+String(i%12+1).padStart(2,'0');b.log_lama[p]=[{id:'B'+i}];}
+  u.palsu.saatSet=id=>id==='data'?'tolak':undefined;
+  u.buka(b);await u.jalan();
+  assert.match(u.body(),/\(log_2021-12\) — tertulis dan terverifikasi/);
 });
 
 test('data utama ditolak: tidak berubah, kunci dibuka, retry sukses',async()=>{

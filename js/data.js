@@ -34,6 +34,7 @@ function loadAllData(){
     _snapshotUnsub=db.collection('sims').doc('data').onSnapshot(
       {includeMetadataChanges:false},
       snap=>{
+        if(_restoreLock)return; // data dimuat ulang utuh setelah restore selesai/gagal
         // Skip snapshots triggered by our own pending write to avoid render flicker
         if(_ignoreNextSnapshot&&snap.metadata.hasPendingWrites){return;}
         _ignoreNextSnapshot=false;
@@ -166,7 +167,7 @@ function _hideSizeWarning(){const b=document.getElementById('size-banner');if(b)
 // menjaring semua sebab gagal simpan (dokumen penuh, jaringan putus, dll),
 // bukan cuma satu skenario spesifik.
 window.addEventListener('beforeunload',e=>{
-  if(_dirty.size>0||_saving){e.preventDefault();e.returnValue='';}
+  if(_dirty.size>0||_saving||_restoreLock==='jalan'){e.preventDefault();e.returnValue='';}
 });
 let _concurrentWarnTimer=null;
 function _showConcurrentWarning(){
@@ -225,6 +226,9 @@ function toggleRekon(key){const s=_rekonKeys();if(s.has(key))s.delete(key);else 
 const _dirty=new Set();
 let _saveTimer=null;
 let _saving=false;
+// ''|'jalan'|'selesai' — selama terisi, saveData/_flushSave tidak menulis apa pun
+// supaya _cache lama tidak menimpa hasil restore (lihat js/restore.js).
+let _restoreLock='';
 let _pendingAfterSave=false;
 let _snapshotUnsub=null; // onSnapshot unsubscribe handle
 let _ignoreNextSnapshot=false; // skip snapshot triggered by our own save
@@ -237,6 +241,11 @@ let _logShowAll=false;
 
 function saveData(keys){
   if(!_currentUser)return;
+  if(_restoreLock){
+    console.warn('[SIMS] saveData ditolak — restore sedang berjalan:',keys);
+    if(typeof showToast==='function')showToast('Restore sedang berjalan — perubahan TIDAK disimpan.',true);
+    return;
+  }
   if(!_dataLoaded){
     console.warn('[SIMS] saveData ditolak — data belum termuat dari server:',keys);
     if(typeof showToast==='function')showToast('Data SIMS belum selesai dimuat — perubahan TIDAK disimpan. Tunggu sebentar lalu ulangi.',true);
@@ -265,6 +274,7 @@ function _setSaveStatus(msg,color){
 
 async function _flushSave(){
   if(!_currentUser||_dirty.size===0)return;
+  if(_restoreLock)return; // _dirty dipertahankan, dilanjutkan kalau restore gagal
   if(!_dataLoaded){console.warn('[SIMS] _flushSave ditolak — data belum termuat');_dirty.clear();return;}
   if(_saving){_pendingAfterSave=true;return;}
   _saving=true;
@@ -420,24 +430,4 @@ async function backupData(){
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='SIMS-backup-'+today()+'.json';a.click();localStorage.setItem('sims_last_backup',new Date().toISOString());showToast('Backup berhasil didownload!');
 }
-function restoreData(){
-  const input=document.createElement('input');input.type='file';input.accept='.json';
-  input.onchange=e=>{const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=ev=>{
-    try{const data=JSON.parse(ev.target.result);if(!data.po||!data.invv)throw new Error('Format tidak valid');
-      if(!confirm(`Restore dari backup ${data.exported?.split('T')[0]||'?'}?\n\nSEMUA DATA SAAT INI AKAN DIGANTIKAN.`))return;
-      (async()=>{
-        // Dokumen terpisah dulu — kons_ver di arsip_ringkas merujuk ke sana.
-        const FV=firebase.firestore.FieldValue;
-        for(const [p,d] of Object.entries(data.akons||{}))await db.collection('sims').doc('akons_'+p).set(d);
-        for(const [b,arr] of Object.entries(data.log_lama||{})){
-          if(!arr.length)continue;
-          await db.collection('sims').doc('log_'+b).set({bulan:b,entries:FV.arrayUnion(...arr)},{merge:true});
-          await db.collection('sims').doc('log_idx').set({bulan:FV.arrayUnion(b)},{merge:true});
-        }
-        ['po','invv','invd','pov','rek','vendor_saya','master','log','arsip_ringkas','arsip_idx','periode','users','ctr_invv','ctr_invd','ctr_pov'].forEach(k=>{if(data[k]!==undefined)_cache[k]=data[k];});
-        addLog('restore_backup','Restore backup','sistem','','',data.exported||'unknown');
-        saveData();showToast('Restore berhasil! Memuat ulang...');setTimeout(()=>location.reload(),1200);
-      })().catch(err=>showToast('Gagal restore: '+err.message,true));
-    }catch(err){showToast('Gagal restore: '+err.message,true);}
-  };r.readAsText(file);};input.click();
-}
+// restoreData() ada di js/restore.js

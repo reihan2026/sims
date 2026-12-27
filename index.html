@@ -1347,6 +1347,13 @@
   </div>
 </div></div>
 
+<!-- Restore Backup (js/restore.js) -->
+<div class="modal-bg" id="modal-restore"><div class="modal">
+  <div class="mh"><span class="mht">Restore Backup</span><button class="btn bgh bsm" id="restore-tutup" onclick="batalRestore()">✕</button></div>
+  <div class="mb" id="restore-body" aria-live="polite"></div>
+  <div class="mf"><button class="btn" id="restore-batal" onclick="batalRestore()">Batal</button><button class="btn" id="restore-muat" onclick="muatUlangRestore()">Muat ulang halaman</button><button class="btn bw" id="restore-jalan" onclick="jalankanRestore()">Ganti data dengan backup ini</button></div>
+</div></div>
+
 <div class="toast" id="toast"></div>
 
 <!-- Firebase SDK -->
@@ -1356,7 +1363,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="js/firebase.js?v=7476d3db"></script>
-<script src="js/data.js?v=8f7c1d1c"></script>
+<script src="js/data.js?v=f93a5c4f"></script>
 <script src="js/utils.js?v=73b855b3"></script>
 <script src="js/master.js?v=084aed35"></script>
 <script src="js/po-form.js?v=647e7997"></script>
@@ -1366,7 +1373,8 @@
 <script src="js/invoice-dapur.js?v=fff8631f"></script>
 <script src="js/cashflow.js?v=b1c31989"></script>
 <script src="js/dashboard.js?v=a00257e4"></script>
-<script src="js/misc.js?v=38df6509"></script>
+<script src="js/misc.js?v=95671919"></script>
+<script src="js/restore.js?v=716ba47d"></script>
 <script src="js/laporan.js?v=df86e333"></script>
 <script src="js/vendor.js?v=ae4071e6"></script>
 <script src="js/scan.js?v=f36b6810"></script>

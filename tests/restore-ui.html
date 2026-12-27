@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Uji tampilan Restore SIMS (data sintetis)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<!-- Lihat tests/README.md. Markup modal & tombol diambil dari index.html asli;
+     Firestore diganti tiruan di memori, jadi tidak menyentuh server mana pun. -->
+<div style="padding:16px;max-width:720px">
+  <div class="ph-t" style="margin-bottom:8px">Uji tampilan Restore — data sintetis</div>
+  <div id="skenario" class="bg" style="margin-bottom:10px"></div>
+  <div id="tombol-asli" style="width:220px"></div>
+  <div id="hasil" class="num" style="margin-top:10px;font-size:12px">Memuat...</div>
+</div>
+<script src="firestore-palsu.js"></script>
+<script>
+const palsu=buatFirestorePalsu(serverSintetis());
+const db=palsu.db,firebase=palsu.firebase;
+let _currentUser={uid:'uji',email:'penguji@example.test'};
+</script>
+<script src="../js/utils.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/misc.js"></script>
+<script src="../js/restore.js"></script>
+<script>
+const SKENARIO={
+  sukses:['Backup lengkap',()=>JSON.stringify(backupSintetis())],
+  lama:['Backup lama',()=>JSON.stringify(backupLamaSintetis())],
+  rusak:['JSON rusak',()=>'{"po":['],
+  relasi:['Relasi putus',()=>{const b=backupSintetis();b.invv[0].po_id='HILANG';return JSON.stringify(b);}],
+  tambahan:['Dokumen tambahan gagal 1x',()=>JSON.stringify(backupSintetis()),'log_2025-12','tolak'],
+  utama:['Data utama ditolak 1x',()=>JSON.stringify(backupSintetis()),'data','tolak'],
+  gantung:['Tanpa konfirmasi server 1x',()=>JSON.stringify(backupSintetis()),'data','gantung']
+};
+const catat=t=>{document.getElementById('hasil').textContent=t;};
+_rsMuatUlang=()=>catat('RELOAD dipanggil (pada SIMS asli halaman dimuat ulang di sini)');
+_rsBatasWaktu=2000;
+function pilihSkenario(n){
+  const s=SKENARIO[n];let sekali=true;
+  palsu.saatSet=id=>{if(s[2]&&id===s[2]&&sekali){sekali=false;return s[3];}};
+  _rsBuka(s[1](),'sintetis-'+n+'.json');
+}
+document.getElementById('skenario').innerHTML=Object.keys(SKENARIO).map(n=>`<button class="btn bsm" onclick="pilihSkenario('${n}')">${SKENARIO[n][0]}</button>`).join('')
+  +`<a class="btn bsm" id="unduh" download="backup-sintetis.json">Unduh backup sintetis</a>`;
+document.getElementById('unduh').href=URL.createObjectURL(new Blob([JSON.stringify(backupSintetis())],{type:'application/json'}));
+(async()=>{
+  const asli=new DOMParser().parseFromString(await(await fetch('../index.html')).text(),'text/html');
+  ['modal-restore','toast'].forEach(id=>document.body.appendChild(document.importNode(asli.getElementById(id),true)));
+  document.getElementById('tombol-asli').appendChild(document.importNode(asli.getElementById('sf-backup'),true));
+  await loadAllData();
+  catat('Siap');
+  const q=new URLSearchParams(location.search),n=q.get('skenario');
+  if(SKENARIO[n]){pilihSkenario(n);if(q.get('jalan'))await jalankanRestore();}
+})().catch(e=>catat('Gagal menyiapkan: '+e.message+' — buka lewat server lokal, bukan file://'));
+</script>
+</body>
+</html>

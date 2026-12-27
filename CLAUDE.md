@@ -36,6 +36,7 @@ sims/
 └── js/
     ├── firebase.js     — Firebase init & auth
     ├── data.js         — _cache, loadAllData, saveData, batch write, accessors
+    ├── restore.js      — restore backup: validasi, ringkasan, tulis + verifikasi server (uji: tests/README.md)
     ├── utils.js        — constants, utils, render cache (_rc), navigation
     ├── master.js       — master data (dapur, vendor, kategori) + rekening
     ├── po-form.js      — form PO baru, import Excel/paste, savePO

@@ -371,10 +371,11 @@ function saveBulkKirim(){
   if(_currentPoId===poId)showDetail(poId);else renderDaftar();
 }
 
-function addLog(action,label,refType,refId,refNo,detail){
+// Hanya membentuk entri; tidak menyimpan (restore menulisnya langsung ke server).
+function buatEntriLog(action,label,refType,refId,refNo,detail){
   const u=getUserProfile();
   const now=new Date();
-  const entry={
+  return{
     id:uid(),
     tgl:now.toISOString().split('T')[0],
     time:now.toTimeString().split(' ')[0],
@@ -389,6 +390,9 @@ function addLog(action,label,refType,refId,refNo,detail){
     ref_type:refType,ref_id:refId||'',ref_no:refNo||'',
     detail:detail||''
   };
+}
+function addLog(action,label,refType,refId,refNo,detail){
+  const entry=buatEntriLog(action,label,refType,refId,refNo,detail);
   const logs=getLog();
   logs.unshift(entry);// newest first
   if(logs.length>LOG_DARURAT)logs.splice(LOG_DARURAT);

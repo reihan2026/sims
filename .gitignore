@@ -1,3 +1,5 @@
 
 # Dokumen & fixture berisi data rekening/nama asli — jangan di-commit (repo publik)
 private/
+node_modules/
+firestore-debug.log

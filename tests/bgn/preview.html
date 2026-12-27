@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>Pratinjau Dokumen BGN (data sintetis)</title>
+<link rel="stylesheet" href="../../css/style.css">
+<style>body{display:block;overflow:auto;height:auto;padding:12px}</style>
+</head>
+<body>
+<!-- Tanpa Firebase. ?peran=pemilik|tim|dapur&kasus=siap|selisih|setuju|modal -->
+<p id="pilih"></p>
+<div id="bgn-root"></div>
+<script src="fixture.js"></script>
+<script>
+  const _q=new URLSearchParams(location.search);
+  const _peran=FX.ORANG[_q.get('peran')]?_q.get('peran'):'pemilik',_kasus=_q.get('kasus')||'siap';
+  let _currentUser=FX.ORANG[_peran],_currentPage='bgn';
+  function showToast(m){alert(m);}
+  function addLog(){}
+  function nav(){}
+  function today(){return FX.TGL;}
+</script>
+<script src="../../js/bgn.js"></script>
+<script>
+  document.getElementById('pilih').innerHTML=['pemilik','tim','dapur'].map(p=>'<b>'+p+'</b>: '+['siap','selisih','setuju'].concat(p==='pemilik'?['modal']:[]).map(k=>'<a href="?peran='+p+'&kasus='+k+'">'+k+'</a>').join(' ')).join(' · ')+'<br>Tampil: '+_peran+' / '+_kasus.replace(/[^a-z]/g,'');
+  _bg.cfg=FX.CFG;_bg.mode=_peran==='dapur'?'dapur':'tim';_bg.tgl=FX.TGL;_bg.dayFor=FX.TGL;_bg.hariLoaded=true;_bg.synced=true;_bg.ttdUid=_currentUser.uid;
+  const _d=FX.hari({selisih:_kasus!=='siap'});
+  _bg.day=_kasus==='setuju'?FX.setujui(_d,{n:2,alasan:'alasan sintetis'}):_d;
+  _bRenderHari(document.getElementById('bgn-root'));
+  // Modal alasan: klik "Setujui walau ada selisih" dengan alasan kosong harus ditolak
+  if(_kasus==='modal'&&_bIsOwner()){
+    const signed={};BGN_JENIS.forEach(j=>{signed[j]={bytes:new Uint8Array(),pos:{p:1},versi:1};});
+    _bRenderHalaman=async()=>{};
+    _bg.preview={signed,H:_bHasil(),tgl:FX.TGL,acuan:FX.acuan()};_bTampilPreview();
+  }
+</script>
+</body>
+</html>

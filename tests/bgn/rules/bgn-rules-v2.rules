@@ -1,0 +1,121 @@
+rules_version = '2';
+// SIMS bgn-rules-v2 - dibuat dari Setting Dokumen BGN (js/bgn.js)
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ----- Peran -----
+    function email() { return request.auth.token.email.lower(); }
+    function pemilik() { return request.auth != null && request.auth.uid == 'uid-pemilik'; }
+    function tim() { return request.auth != null && email() in ['pemilik@example.test', 'tim@example.test']; }
+    function dapur() { return request.auth != null && email() in ['dapur@example.test']; }
+    function anggota() { return pemilik() || tim() || dapur(); }
+
+    // ----- Perubahan dokumen -----
+    function baru() { return request.resource.data; }
+    function lama() { return resource == null ? {} : resource.data; }
+    function berubah() { return baru().diff(lama()).affectedKeys(); }
+    function statusUmum(s) { return s in ['Menunggu dokumen', 'Menunggu data transfer', 'Ada selisih', 'Siap disetujui']; }
+
+    // Dokumen unggahan: tidak bisa dihapus, isi baru wajib menaikkan versi
+    function dokSah(d, j) {
+      let b = baru().get('docs', {});
+      let l = lama().get('docs', {});
+      return b.get(j, null) == l.get(j, null)
+        || (b[j].versi == l.get(j, {}).get('versi', 0) + 1
+          && b[j].by == email()
+          && b[j].key.matches(d[6:14] + '_' + j + '_v' + string(b[j].versi) + '_[0-9a-f]{12}'));
+    }
+    function docsSah(d) {
+      return !('docs' in berubah())
+        || (baru().docs.keys().hasOnly(['spm_bb', 'spm_ops', 'kuitansi', 'lpdh'])
+          && dokSah(d, 'spm_bb') && dokSah(d, 'spm_ops') && dokSah(d, 'kuitansi') && dokSah(d, 'lpdh'));
+    }
+
+    // Histori: hanya bisa ditambah satu entri atas nama sendiri
+    function histTambah() {
+      let b = baru().get('histori', []);
+      let n = lama().get('histori', []).size();
+      return b.size() == n + 1 && (n == 0 || b[0:n] == lama().histori) && b[n].by == email();
+    }
+    function histAkhir() { return baru().histori[baru().histori.size() - 1]; }
+    function histUmum() {
+      return (!('histori' in berubah()) && !('docs' in berubah()))
+        || (histTambah()
+          && histAkhir().keys().hasOnly(['t', 'by', 'a', 'j', 'v', 'f'])
+          && (histAkhir().a == 'upload' || (histAkhir().a == 'unduh' && !('docs' in berubah()))));
+    }
+
+    // Tim & dapur: unggah, status hitungan, catatan unduh - tanpa persetujuan
+    function ubahUmum(kunci) {
+      return berubah().hasOnly(kunci) && histUmum()
+        && (!('status' in berubah()) || statusUmum(baru().status));
+    }
+
+    // Pemilik: persetujuan terikat versi; selisih wajib beralasan
+    function ttdSah(d, j) {
+      return baru().approved.versi[j] == baru().docs[j].versi
+        && baru().signed[j].key == d[6:14] + '_' + j + '_v' + string(baru().docs[j].versi) + '_ttd';
+    }
+    function alasanSah() {
+      let a = baru().approved;
+      return (baru().nx == 0 && !('selisih' in a) && histAkhir().a == 'setuju')
+        || (baru().nx > 0 && a.selisih.n == baru().nx
+          && a.selisih.alasan.trim().size() > 0
+          && histAkhir().a == 'setuju_selisih' && histAkhir().c == a.selisih.alasan);
+    }
+    function setuju(d) {
+      return baru().get('approved', null) != null
+        && baru().approved.by == email() && baru().status == 'Disetujui'
+        && baru().get('tolak', null) == null
+        && ttdSah(d, 'spm_bb') && ttdSah(d, 'spm_ops') && ttdSah(d, 'kuitansi') && ttdSah(d, 'lpdh')
+        && histTambah() && alasanSah();
+    }
+    function tolak() {
+      return baru().approved == null && baru().signed == null && baru().status == 'Ditolak'
+        && baru().tolak.by == email() && baru().tolak.catatan.trim().size() > 0
+        && histTambah() && histAkhir().a in ['tolak', 'batal'] && histAkhir().c == baru().tolak.catatan;
+    }
+    function ubahPemilik(d) {
+      return (!berubah().hasAny(['approved', 'signed', 'tolak']) && histUmum()) || setuju(d) || tolak();
+    }
+
+    // Indeks hari: selain pemilik hanya satu hari per tulis, tanpa status Disetujui/Ditolak
+    function indeksUmum() {
+      let b = baru().get('hari', {});
+      let l = lama().get('hari', {});
+      let t = baru().get('last', '');
+      return berubah().hasOnly(['hari', 'last'])
+        && b.diff(l).affectedKeys().hasOnly([t])
+        && (b.get(t, {}).get('status', null) == l.get(t, {}).get('status', null) || statusUmum(b[t].status));
+    }
+
+    match /sims/{d} {
+      allow read, write: if tim() && !d.matches('bgn_.*');
+
+      allow get: if anggota() && (d in ['bgn_cfg', 'bgn_idx'] || d.matches('bgn_h_[0-9]{8}'));
+      allow create, update: if pemilik() && d == 'bgn_cfg' && baru().owner_uid == request.auth.uid;
+      allow get, create, update: if pemilik() && d == 'bgn_ttd_' + request.auth.uid;
+      allow create, update: if d == 'bgn_idx' && (pemilik() || (anggota() && indeksUmum()));
+      allow create, update: if d.matches('bgn_h_[0-9]{8}') && docsSah(d) && (
+        (pemilik() && ubahPemilik(d))
+        || (tim() && ubahUmum(['tgl', 'docs', 'histori', 'status', 'nx', 'nw', 'notif', 'acuan']))
+        || (dapur() && ubahUmum(['tgl', 'docs', 'histori', 'status', 'nx', 'nw', 'notif'])));
+    }
+    // Minimal satu segmen subkoleksi: {sub=**} saja juga cocok dengan /sims/{d}
+    // sendiri dan akan membuka semua batasan di atas.
+    match /sims/{d}/{sub}/{rest=**} { allow read, write: if tim() && !d.matches('bgn_.*'); }
+
+    match /sims_files/{f} {
+      allow read: if tim() || (anggota() && f.matches('bgn_.*'));
+      allow write: if tim() && !f.matches('bgn_.*');
+      // File unggahan tidak bisa diganti isinya (tulis ulang isi yang sama boleh)
+      allow create, update: if anggota()
+        && f.matches('bgn_[0-9]{8}_(spm_bb|spm_ops|kuitansi|lpdh)_v[0-9]+_[0-9a-f]{12}_[0-9]+')
+        && (resource == null || baru() == resource.data);
+      // Hasil bertanda tangan
+      allow create, update: if pemilik()
+        && f.matches('bgn_[0-9]{8}_(spm_bb|spm_ops|kuitansi|lpdh)_v[0-9]+_ttd_[0-9]+');
+    }
+    match /sims_files/{f}/{sub}/{rest=**} { allow read, write: if tim() && !f.matches('bgn_.*'); }
+    match /sims_arsip/{document=**} { allow read, write: if tim(); }
+  }
+}

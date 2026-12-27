@@ -678,7 +678,7 @@ async function kopraKoreksiBaca(){
     const items=_kBandingKoreksi(b,sheet,S);
     items.forEach(it=>{it.pilih=!!it.baru&&!it.err&&!it.berat;});
     _kp.koreksi={items,at:new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})};
-    try{const h=await db.collection('sims').doc('bgn_h_'+b.tgl.replace(/-/g,'')).get();_kp.koreksi.bgnOk=!!(h.exists&&h.data().approved);}catch(e){}
+    try{const h=await db.collection('sims').doc('bgn_h_'+b.tgl.replace(/-/g,'')).get();_kp.koreksi.bgnOk=!!(h.exists&&_bDisetujui(h.data()));}catch(e){}
   }catch(e){_kp.koreksi={err:e.message};}
   renderKopra();
 }

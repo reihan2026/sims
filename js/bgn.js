@@ -7,7 +7,8 @@
 // Penyimpanan (semua di luar sims/data — PDF tidak pernah masuk _cache):
 // Semua di koleksi yang sudah diizinkan Firestore rules saat ini (sims, sims_files):
 //   sims/bgn_cfg           — owner_uid, dapur_emails, settings
-//   sims/bgn_idx           — ringkasan per hari {hari:{tgl:{status,n,nx,saldo,topup}}}
+//   sims/bgn_idx           — ringkasan per hari {hari:{tgl:{status,n,nx,saldo,topup}}, last}
+//                            (last = tanggal yang sedang ditulis, diperiksa rules)
 //   sims/bgn_h_YYYYMMDD    — satu dokumen per hari: acuan (salinan transfer Kopra
 //                            hari itu saja), docs (metadata + hasil baca), status,
 //                            signed, approved, tolak, histori
@@ -407,7 +408,7 @@ async function bgnSyncAcuan(tgl){
   }
   const acuan={rows,batches,biaya_obu:S.biaya_obu||0,belum_verif:batches.some(b=>(_kRank[b.status]||0)<1),at:new Date().toISOString(),by:_bEmail()};
   await ref.set({tgl,acuan},{merge:true});
-  await _bRefIdx().set({hari:{[tgl]:{ada:rows.length>0}}},{merge:true});
+  await _bRefIdx().set({hari:{[tgl]:{ada:rows.length>0}},last:tgl},{merge:true});
   return acuan;
 }
 // Sinkron otomatis hari-hari yang punya batch Kopra 14 hari terakhir
@@ -489,10 +490,28 @@ function _bBukaHari(tgl){
 function bgnPilihTgl(t){if(!t)return;_bg.tgl=t;_bg.dayFor=null;renderBgn();}
 
 function _bHasil(){const d=_bg.day||{};return _bCekSemua(d.docs||{},d.acuan,_bg.tgl,_bS(),_bg.prev);}
+// Persetujuan & penolakan hanya ditulis pemilik dan terikat versi dokumen: upload
+// versi baru otomatis menggugurkannya tanpa pengunggah menyentuh field itu.
+function _bDisetujui(d){return !!(d&&d.docs&&d.approved&&d.approved.versi&&d.signed&&BGN_JENIS.every(j=>d.docs[j]&&d.signed[j]&&d.approved.versi[j]===d.docs[j].versi));}
+function _bVersiDok(d){const o={};BGN_JENIS.forEach(j=>{o[j]=(d&&d.docs&&d.docs[j]&&d.docs[j].versi)||0;});return o;}
+function _bTolakAktif(d){
+  if(!d||!d.tolak)return false;
+  const v=_bVersiDok(d);
+  if(d.tolak.versi)return BGN_JENIS.every(j=>(d.tolak.versi[j]||0)===v[j]);
+  // Penolakan lama belum mencatat versi — gugur kalau ada upload sesudahnya
+  return !BGN_JENIS.some(j=>d.docs&&d.docs[j]&&String(d.docs[j].at||'')>String(d.tolak.at||''));
+}
+function _bBuatPersetujuan(nx,alasan,versi,by,at){
+  alasan=String(alasan||'').trim();
+  if(nx&&!alasan)throw new Error('Tulis alasan menyetujui walau ada '+nx+' selisih.');
+  const approved={by,at,versi},hist={t:at,by,a:nx?'setuju_selisih':'setuju'};
+  if(nx){approved.selisih={n:nx,alasan};hist.c=alasan;}
+  return{approved,hist};
+}
 function _bStatusHitung(d,H){
   const lengkap=BGN_JENIS.every(j=>d.docs&&d.docs[j]);
-  if(d.approved&&d.signed&&BGN_JENIS.every(j=>d.signed[j]&&d.approved.versi&&d.approved.versi[j]===(d.docs[j]&&d.docs[j].versi)))return BGN_STATUS.ok;
-  if(d.tolak)return BGN_STATUS.tolak;
+  if(_bDisetujui(d))return BGN_STATUS.ok;
+  if(_bTolakAktif(d))return BGN_STATUS.tolak;
   if(!lengkap)return BGN_STATUS.tunggu;
   if(H.tanpaAcuan)return BGN_STATUS.acuan;
   return H.x?BGN_STATUS.selisih:BGN_STATUS.siap;
@@ -503,12 +522,14 @@ function _bPerbaruiStatus(){
   const H=_bHasil();const st=_bStatusHitung(d,H);
   _bCekNotif(d,H,st);
   if(d.status===st&&d.nx===H.x)return;
+  // Status Disetujui/Ditolak hanya ditulis pemilik (ditegakkan juga di rules)
+  if(!_bIsOwner()&&(st===BGN_STATUS.ok||st===BGN_STATUS.tolak))return;
   const docs=d.docs||{};if(!Object.keys(docs).length&&!d.acuan)return;
   const L=docs.lpdh&&docs.lpdh.parsed;const n=BGN_JENIS.filter(j=>docs[j]).length;
   const ent={status:st,nx:H.x,n,ada:!!(d.acuan&&d.acuan.rows&&d.acuan.rows.length)};
   if(L&&typeof L.saldo==='number')ent.saldo=L.saldo;if(L&&typeof L.topup==='number')ent.topup=L.topup;
   _bRefHari(d.tgl).set({tgl:d.tgl,status:st,nx:H.x,nw:H.w},{merge:true}).catch(e=>console.warn('[BGN] status:',e));
-  _bRefIdx().set({hari:{[d.tgl]:ent}},{merge:true}).then(()=>{if(_bg.idx){_bg.idx[d.tgl]=Object.assign({},_bg.idx[d.tgl],ent);_bg.hari=Object.keys(_bg.idx).sort().reverse().slice(0,21).map(t=>Object.assign({tgl:t},_bg.idx[t]));}}).catch(e=>console.warn('[BGN] idx:',e));
+  _bRefIdx().set({hari:{[d.tgl]:ent},last:d.tgl},{merge:true}).then(()=>{if(_bg.idx){_bg.idx[d.tgl]=Object.assign({},_bg.idx[d.tgl],ent);_bg.hari=Object.keys(_bg.idx).sort().reverse().slice(0,21).map(t=>Object.assign({tgl:t},_bg.idx[t]));}}).catch(e=>console.warn('[BGN] idx:',e));
 }
 // ----- Email notifikasi ke pemilik (Apps Script notify_bgn) -----
 // Dikirim sekali per tanggal + kombinasi versi dokumen, saat status jadi "Siap
@@ -554,6 +575,7 @@ async function _bKirimNotif(d,H,sig,uji){
   }
 }
 async function bgnUjiNotif(){
+  if(!_bIsOwner())return;
   const d={tgl:_bg.tgl,docs:(_bg.day&&_bg.day.docs)||{},acuan:(_bg.day&&_bg.day.acuan)||{rows:[]}};
   try{const j=await _bPanggilNotif({tgl:d.tgl,tgl_label:_bFmtTgl(d.tgl),sig:'0',baris:['Email uji — kalau ini sampai, notifikasi sudah siap.'],url:location.origin+location.pathname+'?bgn='+d.tgl,uji:true});
     showToast('Email uji terkirim'+(j.kuota!=null?' (sisa kuota hari ini '+j.kuota+')':'')+'. Cek kotak masuk.');}
@@ -584,7 +606,7 @@ function _bRenderHari(root){
     ${hari.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:9px;font-size:11px">${hari.map(h=>`<button class="btn bxs" onclick="bgnPilihTgl('${h.tgl}')">${_bFmtTgl(h.tgl)} ${_bTag(h.status)}</button>`).join('')}</div>`:''}
     ${_bg.busy?`<div style="margin-top:8px;font-size:12px;color:var(--it)">⏳ ${_be(_bg.busy)}</div>`:''}
     ${_bg.err?`<div style="margin-top:8px;font-size:12px;color:var(--dn)">${_be(_bg.err)}</div>`:''}
-    ${d.tolak?`<div style="margin-top:8px;padding:8px 10px;border-radius:6px;background:var(--dbg);color:var(--dt);font-size:13px"><b>Ditolak</b> oleh ${_be(d.tolak.by)} — ${_be(d.tolak.catatan)}<div style="font-size:11px">Upload ulang dokumen yang diperbaiki; status otomatis kembali dicek.</div></div>`:''}
+    ${_bTolakAktif(d)?`<div style="margin-top:8px;padding:8px 10px;border-radius:6px;background:var(--dbg);color:var(--dt);font-size:13px"><b>Ditolak</b> oleh ${_be(d.tolak.by)} — ${_be(d.tolak.catatan)}<div style="font-size:11px">Upload ulang dokumen yang diperbaiki; status otomatis kembali dicek.</div></div>`:''}
   </div>
   ${_bHtmlDokumen(d,H)}
   ${_bHtmlAcuan(d)}
@@ -598,7 +620,7 @@ function _bHtmlDokumen(d,H){
   ${d.acuan&&d.acuan.belum_verif?`<div style="font-size:12px;color:var(--wt);margin-bottom:8px">⚠ Batch Kopra hari ini belum diverifikasi dengan transfer list — angka pembanding bisa masih berubah.</div>`:''}
   ${BGN_JENIS.map(j=>{
     const x=docs[j];const it=(H.per&&H.per[j])||[];const nx=it.filter(i=>i.lv==='x').length,nw=it.filter(i=>i.lv==='w').length;
-    const sig=d.signed&&d.signed[j]&&d.approved&&d.approved.versi&&x&&d.approved.versi[j]===x.versi;
+    const sig=_bDisetujui(d);
     return `<div style="border:1px solid var(--bd);border-radius:8px;padding:9px 11px;margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
         <div><b>${BGN_LABEL[j]}</b> ${x?`<span style="font-size:11px;color:var(--t3)">${_be(x.nama)} · v${x.versi} · ${_be(x.by||'')} ${_be(_bWaktu(x.at))}${x.parsed&&x.parsed.nomor?' · No. '+_be(x.parsed.nomor):''}</span>`:'<span class="tag twn">belum diupload</span>'}</div>
@@ -640,7 +662,7 @@ function _bHtmlAksi(d,H,st){
   if(owner&&lengkap&&!ok){
     h+=`<div class="bg" style="margin-top:10px">
       <button class="btn bp bsm" onclick="bgnSiapkanTtd(true)" ${_bg.busy?'disabled':''}>${H.x?'Tinjau &amp; tanda tangani…':'Setujui &amp; tanda tangani…'}</button>
-      ${d.tolak?'':`<button class="btn bsm" onclick="bgnTolak()">Tolak dengan catatan</button>`}</div>
+      ${_bTolakAktif(d)?'':`<button class="btn bsm" onclick="bgnTolak()">Tolak dengan catatan</button>`}</div>
       <div style="font-size:11px;color:var(--t3);margin-top:6px">Sebelum menandatangani, SIMS mengambil ulang transfer dari Kopra, memeriksa file belum berubah (sidik SHA-256), dan membaca ulang keempat PDF di perangkat ini.</div>`;
   }
   if(owner&&ok)h+=`<div style="margin-top:8px"><button class="btn bxs" onclick="bgnTolak()">Batalkan persetujuan…</button></div>`;
@@ -671,39 +693,144 @@ function _bHtmlSetting(){
         <button class="btn bsm" onclick="document.getElementById('bgn-ttd-file').click()">${_bg.ttd?'Ganti gambar':'Upload gambar'}</button>
         <input type="file" id="bgn-ttd-file" accept="image/*" style="display:none" onchange="bgnUploadTtd(this.files[0]);this.value=''">
       </div></div>
-    <div style="margin-top:14px;font-size:12px"><b>Firestore rules</b> — rules sekarang hanya mengizinkan email tim SIMS, jadi akun tim dapur belum bisa membuka apa pun. Isi email tim SIMS dan tim dapur di atas, Simpan, lalu salin teks ini ke Firebase console → Firestore Database → Rules (ganti seluruh isi) dan Publish.
-      <textarea id="bgn-rules" readonly style="width:100%;height:190px;font-family:var(--mn);font-size:11px;margin-top:6px">${_be(_bRules(C.dapur_emails||[],(C.tim_emails&&C.tim_emails.length?C.tim_emails:[C.owner_email||'']).filter(Boolean)))}</textarea>
+    <div style="margin-top:14px;font-size:12px"><b>Firestore rules (${BGN_RULES_VERSI})</b> — SIMS tidak bisa memeriksa rules yang sedang aktif di Firebase; cocokkan baris versinya di console. Isi email tim SIMS dan tim dapur di atas, Simpan, simpan dulu salinan rules yang aktif, lalu salin teks ini ke Firebase console → Firestore Database → Rules (ganti seluruh isi) dan Publish. Hanya akun Anda yang bisa menyetujui, menolak, dan menyimpan hasil bertanda tangan.
+      <textarea id="bgn-rules" readonly style="width:100%;height:190px;font-family:var(--mn);font-size:11px;margin-top:6px">${_be(_bRules(C.dapur_emails||[],(C.tim_emails&&C.tim_emails.length?C.tim_emails:[C.owner_email||'']).filter(Boolean),C.owner_uid))}</textarea>
       <button class="btn bxs" onclick="navigator.clipboard.writeText(document.getElementById('bgn-rules').value).then(()=>showToast('Rules disalin'))">Salin rules</button></div>
   </details></div>`;
 }
-function _bRules(dapurEmails,timEmails){
-  const q=a=>a.map(e=>"'"+e.toLowerCase()+"'").join(', ');
+// Naikkan versi setiap kali teks rules berubah, dan perbarui salinan sintetis di
+// tests/bgn/rules/ (dicocokkan oleh tests/bgn/app.test.js).
+const BGN_RULES_VERSI='bgn-rules-v2';
+function _bRules(dapurEmails,timEmails,ownerUid){
+  const s=x=>"'"+String(x).replace(/[\\']/g,'\\$&')+"'";
+  const q=a=>a.map(e=>s(e.toLowerCase())).join(', ');
   const dap=dapurEmails.length?q(dapurEmails):"'email-tim-dapur@contoh.com'";
   const tim=timEmails.length?q(timEmails):"'email-anda@contoh.com'";
+  const uid=s(ownerUid||'UID-PEMILIK-BELUM-DIISI');
   return `rules_version = '2';
+// SIMS ${BGN_RULES_VERSI} - dibuat dari Setting Dokumen BGN (js/bgn.js)
 service cloud.firestore {
   match /databases/{database}/documents {
-    function tim() { return request.auth != null && request.auth.token.email in [${tim}]; }
-    function dapur() { return request.auth != null && request.auth.token.email in [${dap}]; }
+    // ----- Peran -----
+    function email() { return request.auth.token.email.lower(); }
+    function pemilik() { return request.auth != null && request.auth.uid == ${uid}; }
+    function tim() { return request.auth != null && email() in [${tim}]; }
+    function dapur() { return request.auth != null && email() in [${dap}]; }
+    function anggota() { return pemilik() || tim() || dapur(); }
+
+    // ----- Perubahan dokumen -----
+    function baru() { return request.resource.data; }
+    function lama() { return resource == null ? {} : resource.data; }
+    function berubah() { return baru().diff(lama()).affectedKeys(); }
+    function statusUmum(s) { return s in ['Menunggu dokumen', 'Menunggu data transfer', 'Ada selisih', 'Siap disetujui']; }
+
+    // Dokumen unggahan: tidak bisa dihapus, isi baru wajib menaikkan versi
+    function dokSah(d, j) {
+      let b = baru().get('docs', {});
+      let l = lama().get('docs', {});
+      return b.get(j, null) == l.get(j, null)
+        || (b[j].versi == l.get(j, {}).get('versi', 0) + 1
+          && b[j].by == email()
+          && b[j].key.matches(d[6:14] + '_' + j + '_v' + string(b[j].versi) + '_[0-9a-f]{12}'));
+    }
+    function docsSah(d) {
+      return !('docs' in berubah())
+        || (baru().docs.keys().hasOnly(['spm_bb', 'spm_ops', 'kuitansi', 'lpdh'])
+          && dokSah(d, 'spm_bb') && dokSah(d, 'spm_ops') && dokSah(d, 'kuitansi') && dokSah(d, 'lpdh'));
+    }
+
+    // Histori: hanya bisa ditambah satu entri atas nama sendiri
+    function histTambah() {
+      let b = baru().get('histori', []);
+      let n = lama().get('histori', []).size();
+      return b.size() == n + 1 && (n == 0 || b[0:n] == lama().histori) && b[n].by == email();
+    }
+    function histAkhir() { return baru().histori[baru().histori.size() - 1]; }
+    function histUmum() {
+      return (!('histori' in berubah()) && !('docs' in berubah()))
+        || (histTambah()
+          && histAkhir().keys().hasOnly(['t', 'by', 'a', 'j', 'v', 'f'])
+          && (histAkhir().a == 'upload' || (histAkhir().a == 'unduh' && !('docs' in berubah()))));
+    }
+
+    // Tim & dapur: unggah, status hitungan, catatan unduh - tanpa persetujuan
+    function ubahUmum(kunci) {
+      return berubah().hasOnly(kunci) && histUmum()
+        && (!('status' in berubah()) || statusUmum(baru().status));
+    }
+
+    // Pemilik: persetujuan terikat versi; selisih wajib beralasan
+    function ttdSah(d, j) {
+      return baru().approved.versi[j] == baru().docs[j].versi
+        && baru().signed[j].key == d[6:14] + '_' + j + '_v' + string(baru().docs[j].versi) + '_ttd';
+    }
+    function alasanSah() {
+      let a = baru().approved;
+      return (baru().nx == 0 && !('selisih' in a) && histAkhir().a == 'setuju')
+        || (baru().nx > 0 && a.selisih.n == baru().nx
+          && a.selisih.alasan.trim().size() > 0
+          && histAkhir().a == 'setuju_selisih' && histAkhir().c == a.selisih.alasan);
+    }
+    function setuju(d) {
+      return baru().get('approved', null) != null
+        && baru().approved.by == email() && baru().status == 'Disetujui'
+        && baru().get('tolak', null) == null
+        && ttdSah(d, 'spm_bb') && ttdSah(d, 'spm_ops') && ttdSah(d, 'kuitansi') && ttdSah(d, 'lpdh')
+        && histTambah() && alasanSah();
+    }
+    function tolak() {
+      return baru().approved == null && baru().signed == null && baru().status == 'Ditolak'
+        && baru().tolak.by == email() && baru().tolak.catatan.trim().size() > 0
+        && histTambah() && histAkhir().a in ['tolak', 'batal'] && histAkhir().c == baru().tolak.catatan;
+    }
+    function ubahPemilik(d) {
+      return (!berubah().hasAny(['approved', 'signed', 'tolak']) && histUmum()) || setuju(d) || tolak();
+    }
+
+    // Indeks hari: selain pemilik hanya satu hari per tulis, tanpa status Disetujui/Ditolak
+    function indeksUmum() {
+      let b = baru().get('hari', {});
+      let l = lama().get('hari', {});
+      let t = baru().get('last', '');
+      return berubah().hasOnly(['hari', 'last'])
+        && b.diff(l).affectedKeys().hasOnly([t])
+        && (b.get(t, {}).get('status', null) == l.get(t, {}).get('status', null) || statusUmum(b[t].status));
+    }
 
     match /sims/{d} {
-      // Tim SIMS: semua dokumen, kecuali gambar tanda tangan milik orang lain
-      allow read, write: if tim() && !d.matches('bgn_ttd_.*');
-      allow read, write: if tim() && d == 'bgn_ttd_' + request.auth.uid;
-      // Tim keuangan dapur: hanya Dokumen BGN
-      allow read: if dapur() && d == 'bgn_cfg';
-      allow read, write: if dapur() && (d == 'bgn_idx' || d.matches('bgn_h_[0-9]{8}'));
+      allow read, write: if tim() && !d.matches('bgn_.*');
+
+      allow get: if anggota() && (d in ['bgn_cfg', 'bgn_idx'] || d.matches('bgn_h_[0-9]{8}'));
+      allow create, update: if pemilik() && d == 'bgn_cfg' && baru().owner_uid == request.auth.uid;
+      allow get, create, update: if pemilik() && d == 'bgn_ttd_' + request.auth.uid;
+      allow create, update: if d == 'bgn_idx' && (pemilik() || (anggota() && indeksUmum()));
+      allow create, update: if d.matches('bgn_h_[0-9]{8}') && docsSah(d) && (
+        (pemilik() && ubahPemilik(d))
+        || (tim() && ubahUmum(['tgl', 'docs', 'histori', 'status', 'nx', 'nw', 'notif', 'acuan']))
+        || (dapur() && ubahUmum(['tgl', 'docs', 'histori', 'status', 'nx', 'nw', 'notif'])));
     }
-    match /sims/{d}/{sub=**} { allow read, write: if tim(); }
+    // Minimal satu segmen subkoleksi: {sub=**} saja juga cocok dengan /sims/{d}
+    // sendiri dan akan membuka semua batasan di atas.
+    match /sims/{d}/{sub}/{rest=**} { allow read, write: if tim() && !d.matches('bgn_.*'); }
+
     match /sims_files/{f} {
-      allow read, write: if tim() || (dapur() && f.matches('bgn_.*'));
+      allow read: if tim() || (anggota() && f.matches('bgn_.*'));
+      allow write: if tim() && !f.matches('bgn_.*');
+      // File unggahan tidak bisa diganti isinya (tulis ulang isi yang sama boleh)
+      allow create, update: if anggota()
+        && f.matches('bgn_[0-9]{8}_(spm_bb|spm_ops|kuitansi|lpdh)_v[0-9]+_[0-9a-f]{12}_[0-9]+')
+        && (resource == null || baru() == resource.data);
+      // Hasil bertanda tangan
+      allow create, update: if pemilik()
+        && f.matches('bgn_[0-9]{8}_(spm_bb|spm_ops|kuitansi|lpdh)_v[0-9]+_ttd_[0-9]+');
     }
-    match /sims_files/{f}/{sub=**} { allow read, write: if tim(); }
+    match /sims_files/{f}/{sub}/{rest=**} { allow read, write: if tim() && !f.matches('bgn_.*'); }
     match /sims_arsip/{document=**} { allow read, write: if tim(); }
   }
 }`;
 }
 async function bgnSimpanSetting(){
+  if(!_bIsOwner())return;
   const v=id=>document.getElementById(id).value;
   const parse=x=>x.split(/[,\s;]+/).map(e=>e.trim().toLowerCase()).filter(e=>/^\S+@\S+\.\S+$/.test(e));
   const emails=parse(v('bgn-set-emails')),tim=parse(v('bgn-set-tim'));
@@ -724,6 +851,7 @@ async function bgnSync(){
   _bg.busy='';renderBgn();
 }
 async function bgnUbahPorsi(ref,val){
+  if(!_bIsOwner())return;
   const id=_bDocId(_bg.tgl);const r=((_bg.day&&_bg.day.acuan&&_bg.day.acuan.rows)||[]).find(x=>x.ref===ref);
   const n=Math.round(Number(String(val||'').replace(/[^\d]/g,''))||0);
   if(r&&n>r.nominal){showToast('Melebihi nominal transfer '+_bRp(r.nominal)+'.',true);return;}
@@ -735,6 +863,7 @@ async function bgnUbahPorsi(ref,val){
   _bg.busy='';renderBgn();
 }
 async function bgnUbahKel(ref,kel){
+  if(!_bIsOwner())return;
   const id=_bDocId(_bg.tgl);
   try{await _bRefHari(_bg.tgl).set({kel_override:{[ref]:kel}},{merge:true});await bgnSyncAcuan(_bg.tgl);
     addLog('bgn_kelompok','Ubah kelompok transfer BGN','bgn',id,ref,BGN_LABEL[BGN_KEL_DOK[kel]]);}
@@ -769,16 +898,17 @@ async function _bUploadSatu(f){
   const ref=_bRefHari(tgl);
   const cur=await ref.get();const lama=cur.exists&&cur.data().docs&&cur.data().docs[jenis];
   if(lama&&lama.sha===sha)return '• '+f.name+': sama persis dengan '+BGN_LABEL[jenis]+' yang sudah ada — dilewati.';
-  const versi=(lama?lama.versi:0)+1;const key=tgl.replace(/-/g,'')+'_'+jenis+'_v'+versi;
+  const versi=(lama?lama.versi:0)+1;
+  // Sidik di nama file: upload ulang yang gagal di tengah tidak menimpa isi lain
+  const key=tgl.replace(/-/g,'')+'_'+jenis+'_v'+versi+'_'+sha.slice(0,12);
   const n=await _bSimpanFile(key,bytes);
   const meta={key,n,nama:f.name,size:f.size,sha,versi,by:_bEmail(),at:new Date().toISOString(),parsed:JSON.parse(JSON.stringify(parsed,(k,v)=>typeof v==='number'&&isNaN(v)?null:v)),pos,halaman:R.pages};
   const FV=firebase.firestore.FieldValue;
   const hist=FV.arrayUnion({t:meta.at,by:meta.by,a:'upload',j:jenis,v:versi,f:f.name});
   // update() dengan path 'docs.<jenis>' mengganti metadata lama seluruhnya (set+merge akan mencampur)
   if(cur.exists){
-    const patch={tgl,['docs.'+jenis]:meta,histori:hist};
-    if(cur.data().approved||cur.data().tolak){patch.approved=null;patch.signed=null;patch.tolak=null;}
-    await ref.update(patch);
+    // approved/signed/tolak milik pemilik — gugur sendiri karena versi berubah
+    await ref.update({tgl,['docs.'+jenis]:meta,histori:hist});
   }else await ref.set({tgl,docs:{[jenis]:meta},histori:hist});
   if(_bg.mode!=='dapur'&&typeof addLog==='function'&&(typeof _dataLoaded==='undefined'||_dataLoaded))addLog('bgn_upload','Upload dokumen BGN','bgn',_bDocId(tgl),BGN_LABEL[jenis],f.name+' v'+versi);
   if(tgl!==_bg.tgl)bgnPilihTgl(tgl);
@@ -794,12 +924,12 @@ async function bgnLihat(j,signed){
 }
 function _bNamaTtd(n){return String(n||'dokumen.pdf').replace(/\.pdf$/i,'')+' - TTD.pdf';}
 async function bgnUnduh(j){
-  const d=_bg.day;const x=d.signed&&d.signed[j];if(!x)return;
+  const d=_bg.day;if(!_bDisetujui(d))return;const x=d.signed[j];
   try{const b=await _bAmbilFile(x.key,x.n);await _bBukaBlob(b,_bNamaTtd(d.docs[j].nama),true);
     _bCatatHistori('unduh',j);}catch(e){if(e&&e.name!=='AbortError')showToast('Gagal mengunduh: '+e.message,true);}
 }
 async function bgnUnduhSemua(){
-  const d=_bg.day;
+  const d=_bg.day;if(!_bDisetujui(d))return;
   try{
     const files=[];for(const j of BGN_JENIS){const x=d.signed[j];const b=await _bAmbilFile(x.key,x.n);files.push(new File([b],_bNamaTtd(d.docs[j].nama),{type:'application/pdf'}));}
     // iPhone/Android: satu lembar Bagikan untuk keempat file (WhatsApp, Files, dst.)
@@ -943,10 +1073,12 @@ async function bgnSimpanTtd(){
       _bFileCache[key]=P.signed[j].bytes;
     }
     const at=new Date().toISOString();
-    const approved={by:_bEmail(),at,versi};if(nx)approved.selisih={n:nx,alasan};
-    const hist={t:at,by:_bEmail(),a:nx?'setuju_selisih':'setuju'};if(nx)hist.c=alasan;
-    await ref.update({signed,approved,tolak:null,status:BGN_STATUS.ok,nx,
+    const {approved,hist}=_bBuatPersetujuan(nx,alasan,versi,_bEmail(),at);
+    const b=db.batch();
+    b.update(ref,{signed,approved,tolak:null,status:BGN_STATUS.ok,nx,
       histori:firebase.firestore.FieldValue.arrayUnion(hist)});
+    b.set(_bRefIdx(),{hari:{[P.tgl]:{status:BGN_STATUS.ok,nx}},last:P.tgl},{merge:true});
+    await b.commit();_bMuatDaftarHari();
     const A=P.acuan;
     addLog('bgn_setuju','Setujui & tanda tangani dokumen BGN','bgn',_bDocId(P.tgl),_bFmtTgl(P.tgl),
       `BB ${_bRp(_bSum(A,'bb'))} · OPS ${_bRp(_bSum(A,'ops'))} · insentif ${_bRp(_bSum(A,'ins'))} · ${BGN_JENIS.map(j=>(cur.docs[j].parsed&&cur.docs[j].parsed.nomor)||BGN_LABEL[j]).join(', ')}${nx?' · '+nx+' selisih diterima: '+alasan:''}`);
@@ -956,13 +1088,16 @@ async function bgnSimpanTtd(){
 }
 async function bgnTolak(){
   if(!_bIsOwner())return;
-  const d=_bg.day;const ok=d.status===BGN_STATUS.ok||d.approved;
+  const d=_bg.day;const tgl=_bg.tgl;const ok=_bDisetujui(d);
   const cat=prompt(ok?'Batalkan persetujuan — alasan (tim dapur akan melihatnya):':'Catatan untuk tim dapur (apa yang harus diperbaiki):');
   if(!cat||!cat.trim())return;
   const at=new Date().toISOString();
   try{
-    await _bRefHari(_bg.tgl).set({tolak:{catatan:cat.trim(),by:_bEmail(),at},approved:null,signed:null,status:BGN_STATUS.tolak,
+    const b=db.batch();
+    b.set(_bRefHari(tgl),{tolak:{catatan:cat.trim(),by:_bEmail(),at,versi:_bVersiDok(d)},approved:null,signed:null,status:BGN_STATUS.tolak,
       histori:firebase.firestore.FieldValue.arrayUnion({t:at,by:_bEmail(),a:ok?'batal':'tolak',c:cat.trim()})},{merge:true});
-    addLog(ok?'bgn_batal':'bgn_tolak',ok?'Batalkan persetujuan dokumen BGN':'Tolak dokumen BGN','bgn',_bDocId(_bg.tgl),_bFmtTgl(_bg.tgl),cat.trim());
+    b.set(_bRefIdx(),{hari:{[tgl]:{status:BGN_STATUS.tolak}},last:tgl},{merge:true});
+    await b.commit();_bMuatDaftarHari();
+    addLog(ok?'bgn_batal':'bgn_tolak',ok?'Batalkan persetujuan dokumen BGN':'Tolak dokumen BGN','bgn',_bDocId(tgl),_bFmtTgl(tgl),cat.trim());
   }catch(e){showToast('Gagal: '+e.message,true);}
 }

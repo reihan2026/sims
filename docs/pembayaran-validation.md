@@ -18,3 +18,6 @@ Pelaksana perubahan ini tidak punya akses shell atau browser. Karena itu, yang b
 - Belum diuji dengan Firestore nyata atau emulator, rules, maupun batas dokumen 1 MB.
 - Tab yang masih memakai versi lama menulis tanpa transaksi dan tetap bisa menimpa data sampai dimuat ulang.
 - Kekurangan bayar pass-through lama yang sudah berstatus lunas tidak diperbaiki otomatis, karena itu berarti migrasi massal.
+
+## Pemeriksaan ulang commit c28ed60
+Koordinator 27/12/2026 20.33 WIB menjalankan node --test tests/pembayaran/pembayaran.test.js: 25 lulus, 0 gagal. Browser Chrome 159 nyata menjalankan preview terbaru ?auto=1 dan menampilkan judul LULUS dengan sembilan langkah lulus: tombol Rekam bayar, empat field/label, Menyimpan, gagal dengan isian tetap, retry satu pembayaran+satu audit, penolakan pembayaran berlebih dua kali, Cashflow utang Rp130000/sudah bayar Rp290000, dan Rekening pemakaian Rp290000. Preview memakai CSP connect-src none dan database palsu, bukan produksi.

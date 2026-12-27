@@ -657,7 +657,7 @@ function detInvD(id,invD){
         ${id2.terima_status!=='lunas'?`<button class="btn bsm bp" onclick="openTerima('${id2.id}')">Rekam terima</button>`:''}
         ${id2.type==='passthrough'&&id2.pt_inv_id?`<button class="btn bsm bt" onclick="showInvVDetail('${id2.pt_inv_id}')">Lihat inv vendor</button>`:''}
         ${id2.type==='passthrough'&&id2.terima_status==='lunas'&&id2.pt_inv_id&&(()=>{const ptV=getInvV().find(v=>v.id===id2.pt_inv_id);return ptV&&ptV.bayar_status!=='lunas';})()
-          ?`<button class="btn bsm bt" onclick="syncPassthroughInvV();showDetail('${id}');showToast('Invoice vendor diupdate!')">Sync vendor lunas</button>`:''}
+          ?`<button class="btn bsm bt" onclick="sinkronPTdenganPesan('Invoice vendor diupdate!','Invoice vendor sudah lunas')">Sync vendor lunas</button>`:''}
         <button class="btn bsm" onclick="printInvD('${id2.id}')">🖨</button>
       </div>
     </div>

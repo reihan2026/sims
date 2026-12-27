@@ -93,12 +93,18 @@ function _gElemen(dasar,lokal,server,jalur,konflik){
   const harga=jalur==='invv'?'harga_vendor':'harga_dapur';
   const nilai=x=>(x.items||[]).reduce((s,i)=>s+(i.qty||0)*(i[harga]||0),0);
   if(!_samaIsi(lokal.items,server.items)&&typeof lokal.total==='number')out.total=lokal.total+nilai(out)-nilai(lokal);
-  const bayar=(out.payments||[]).reduce((s,p)=>s+(p.jumlah||0),0);
-  const retur=jalur==='invv'?(out.returs||[]).reduce((s,r)=>s+(r.val||0),0):0;
-  const net=Math.max(0,(out.total||0)-retur),f=jalur==='invv'?'bayar_status':'terima_status';
-  if(net>0){
-    if(bayar>=net)out[f]='lunas';
-    else if(!(lokal[f]==='lunas'&&server[f]==='lunas'))out[f]='belum';
+  const f=jalur==='invv'?'bayar_status':'terima_status';
+  const net=x=>Math.max(0,(x.total||0)-(jalur==='invv'?(x.returs||[]).reduce((s,r)=>s+(r.val||0),0):0));
+  const kurang=x=>(x.payments||[]).reduce((s,p)=>s+(p.jumlah||0),0)<net(x);
+  if(net(out)>0){
+    if(!kurang(out))out[f]='lunas';
+    else{
+      // Dua pihak sama-sama lunas belum tentu hasil gabungannya lunas (total satu
+      // pihak, pembayaran pihak lain). Invoice vendor tetap lunas hanya kalau sejak
+      // awal memang lunas tanpa pembayaran cukup (data pass-through lama).
+      const lamaLunas=jalur==='invd'||(_gObj(dasar)&&dasar[f]==='lunas'&&kurang(dasar));
+      if(!(lokal[f]==='lunas'&&server[f]==='lunas'&&lamaLunas))out[f]='belum';
+    }
   }
   return out;
 }

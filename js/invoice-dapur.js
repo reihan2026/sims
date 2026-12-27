@@ -568,12 +568,8 @@ function saveTerima(){
 
   // For passthrough: when invD is fully paid, auto-mark the linked invV as lunas
   if(isPT&&inv.terima_status==='lunas'&&inv.pt_inv_id){
-    const invVs=getInvV();const ivObj=invVs.find(v=>v.id===inv.pt_inv_id);
-    if(ivObj&&ivObj.bayar_status!=='lunas'){
-      _lunasiPT(ivObj,tgl);
-      setInvV(invVs);
-      showToast('Penerimaan direkam & invoice vendor otomatis lunas!');
-    } else showToast('Penerimaan direkam!');
+    // Satu transaksi dengan penerimaan ini: invd & log yang kotor ikut terkirim
+    sinkronPTdenganPesan('Penerimaan direkam & invoice vendor otomatis lunas!','Penerimaan direkam!');
   } else {
     // Record cashback from vendor if filled
     const cbJml=parseFloat(document.getElementById('terima-cb-jml')?.value)||0;
@@ -644,7 +640,7 @@ function renderInvD(){
       <div class="bg">
         ${iv.terima_status!=='lunas'?`<button class="btn bsm bp" onclick="openTerima('${iv.id}')">Rekam terima</button>`:''}
         ${iv.type==='passthrough'&&iv.terima_status==='lunas'&&iv.pt_inv_id&&(()=>{const ptV=getInvV().find(v=>v.id===iv.pt_inv_id);return ptV&&ptV.bayar_status!=='lunas';})()
-          ?`<button class="btn bsm bt" onclick="syncPassthroughInvV();renderInvD();showToast('Invoice vendor diupdate!')">Sync vendor</button>`:''}
+          ?`<button class="btn bsm bt" onclick="sinkronPTdenganPesan('Invoice vendor diupdate!','Invoice vendor sudah lunas')">Sync vendor</button>`:''}
         ${iv.vendor_saya_id?`<button class="btn bsm bp" onclick="cetakInvDFormal('${iv.id}')">🖨 Cetak Invoice</button>`:''}
         <button class="btn bsm bi" onclick="showInvDDetail('${iv.id}')">Detail</button>
         <div class="kbb">

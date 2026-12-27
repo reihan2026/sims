@@ -1,44 +1,20 @@
-# Validasi pembayaran vendor
+# Pemeriksaan browser koordinator
+27 Desember 2026, checkout pembayaran revisi putaran 1.
+Preview dibuat dengan tests/pembayaran/buat-pratinjau.js. SDK Firebase diganti database tiruan; base URL disesuaikan server HTTP lokal.
+Browser nyata ?bayar=V1&gagal=sesudah menampilkan form Rekam Pembayaran ke Vendor, nominal 100000, tanggal, rekening uji, catatan, dan tombol Rekam pembayaran. Klik menampilkan Menyimpan pembayaran ke server dan tombol disabled. Sesudah respons hilang, pesan Belum terkonfirmasi terlihat, isian tetap ada dan tombol Coba simpan lagi tampil. Klik retry menutup modal setelah konfirmasi; ringkasan berubah dari belum dibayar Rp420000 ke Rp320000 dan lunas Rp100000.
+Pengujian ini memakai data sintetis dan database palsu, bukan produksi. Semantik idempotensi diuji terpisah dalam suite unit. Perubahan setelah pemeriksaan perlu diuji sesuai dampaknya.
 
-Semua pengujian memakai data sintetis dan Firestore tiruan di memori.
+# Perubahan sesudah pemeriksaan browser di atas
+Pelunasan otomatis pass-through (`syncPassthroughInvV` di `js/misc.js`) sekarang menghitung sisa dan menulis audit di dalam transaksi dari data server. Penggabungan (`js/gabung.js`) tidak lagi mempertahankan status lunas bila hasil gabungan kurang bayar. HTML dan kode form Rekam Pembayaran ke Vendor tidak diubah.
 
-## Status
+Pelaksana perubahan ini tidak punya akses shell atau browser. Karena itu, yang berikut BELUM dijalankan terhadap kode sekarang:
 
-| Pemeriksaan | Hasil |
-|---|---|
-| `node --test tests/pembayaran/pembayaran.test.js` | **belum dijalankan** setelah revisi round 2 |
-| Pratinjau browser `?auto=1` | **belum dijalankan** |
+- `node --test tests/pembayaran/pembayaran.test.js`, termasuk regresi baru: revisi bersamaan dengan sinkronisasi (tiga urutan), retry sesudah commit, Rekam terima pass-through, dan penggabungan dua status lunas.
+- Pratinjau otomatis: `node tests/pembayaran/buat-pratinjau.js`, lalu buka URL Otomatis (`?auto=1`). Judul halaman menjadi LULUS bila semua langkah lulus.
+- Tombol pemicu "Rekam bayar" di kartu invoice. Pemeriksaan di atas membuka form lewat `?bayar=V1`, jadi tidak membuktikan tombol ini; `?auto=1` memeriksanya pada langkah pertama.
+- Tombol "Sync vendor" / "Sync vendor lunas" dan pesan sesudah Rekam terima pass-through. Pratinjau belum mencakup keduanya.
 
-Penulis revisi round 2 tidak punya akses shell maupun browser. Isi tabel ini
-setelah keduanya benar-benar dijalankan; jangan anggap lulus sebelum itu.
-
-## Cara memverifikasi UI
-
-```
-node tests/pembayaran/buat-pratinjau.js
-```
-
-Buka URL "Otomatis" yang dicetak di Chrome. Judul tab menjadi `LULUS` atau `GAGAL`,
-rinciannya di panel kiri atas. Tambahkan `&henti=N` untuk berhenti setelah langkah N
-dan mengambil tangkapan layar.
-
-| # | Yang diperiksa |
-|---|---|
-| 1 | tombol "Rekam bayar" tampil di kartu invoice |
-| 2 | empat field dan labelnya tampil, tombol simpan aktif |
-| 3 | status "Menyimpan" tampil dan tombol terkunci |
-| 4 | jawaban hilang sesudah commit: status gagal, isian bertahan, "Coba simpan lagi" |
-| 5 | retry menutup form; satu pembayaran, satu audit |
-| 6 | invoice dilunasi pengguna lain: pembayaran ditolak, isian bertahan |
-| 7 | menekan simpan lagi tanpa mengubah isian tetap ditolak |
-| 8 | Cashflow: utang dan sudah bayar cocok |
-| 9 | Rekening: pemakaian cocok |
-
-Isolasi: SDK Firebase dibuang dari halaman dan CSP `connect-src 'none'` memblokir
-fetch, XHR, dan WebSocket. SheetJS dan Chart.js tetap dimuat dari CDN publik.
-
-## Belum diuji
-
-- Firestore nyata atau emulator, rules, dan batas 1 MB dokumen.
-- Tab yang masih menjalankan versi lama: versi itu menulis tanpa transaksi dan
-  masih bisa menimpa pembayaran sampai halamannya dimuat ulang.
+# Keterbatasan
+- Belum diuji dengan Firestore nyata atau emulator, rules, maupun batas dokumen 1 MB.
+- Tab yang masih memakai versi lama menulis tanpa transaksi dan tetap bisa menimpa data sampai dimuat ulang.
+- Kekurangan bayar pass-through lama yang sudah berstatus lunas tidak diperbaiki otomatis, karena itu berarti migrasi massal.

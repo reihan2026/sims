@@ -229,12 +229,72 @@ test('Kopra menolak invoice yang sudah dibayar manual',async()=>{
   assert.equal(total(inv(db,'V1')),100000);assert.equal(server(db).invd.length,0);
 });
 
+const ptSebagian=d=>{
+  d.invv[0].payments=[{id:'lama',jumlah:60000,tgl:'2026-12-02',rek_id:''}];
+  d.invd=[{id:'D1',no:'INV-D-001',tgl:'2026-12-02',dapur:'Dapur Uji',po_id:'PO1',type:'passthrough',pt_inv_id:'V1',items:[],total:100000,terima_status:'lunas',payments:[{id:'x',jumlah:100000,tgl:'2026-12-02',rek_id:''}]}];
+};
+// Setiap pembayaran otomatis punya tepat satu audit dengan ID yang sama
+const auditCocok=db=>assert.deepEqual(logBayar(db).map(l=>l.id).sort(),inv(db,'V1').payments.map(p=>p.id).filter(id=>id!=='lama').sort());
+
 test('sinkron pass-through dari dua tab: satu pelunasan, hanya sebesar sisa',async()=>{
-  const{db,a,b}=await siap(d=>{
-    d.invv[0].payments=[{id:'lama',jumlah:60000,tgl:'2026-12-02',rek_id:''}];
-    d.invd=[{id:'D1',no:'INV-D-001',tgl:'2026-12-02',dapur:'Dapur Uji',po_id:'PO1',type:'passthrough',pt_inv_id:'V1',items:[],total:100000,terima_status:'lunas',payments:[{id:'x',jumlah:100000,tgl:'2026-12-02',rek_id:''}]}];
-  });
+  const{db,a,b}=await siap(ptSebagian);
   a.js('syncPassthroughInvV()');b.js('syncPassthroughInvV()');
   await Promise.all([a.js('flushNow()'),b.js('flushNow()')]);
   assert.equal(inv(db,'V1').payments.length,2);assert.equal(total(inv(db,'V1')),100000);
+  assert.equal(logBayar(db).length,1);auditCocok(db);
+});
+
+// Regresi: ID dari paid saja membuat pelunasan Rp40.000 dan Rp60.000 dianggap sama
+for(const urutan of['revisi dulu','sinkron dulu','bersamaan'])
+test('revisi naik dan sinkron pass-through dari tab basi ('+urutan+'): nominal penuh dan teraudit',async()=>{
+  const{db,a,b}=await siap(ptSebagian);
+  [a,b].forEach(k=>k.js('_snapshotUnsub()')); // masing-masing tetap memegang data lama
+  const revisi=()=>{
+    Object.entries({'einvv-id':'V1','einvv-qty-0':'10','einvv-hv-0':'12000'}).forEach(([id,v])=>b.js(`document.getElementById('${id}').value='${v}'`));
+    b.js('saveEditInvV()');
+    return b.js('syncPassthroughInvV()');
+  };
+  const sinkron=()=>a.js('syncPassthroughInvV()');
+  if(urutan==='revisi dulu'){await revisi();await sinkron();}
+  else if(urutan==='sinkron dulu'){await sinkron();assert.equal(total(inv(db,'V1')),100000);await revisi();}
+  else await Promise.all([revisi(),sinkron()]);
+  await a.js('flushNow()');await b.js('flushNow()');
+  const v=inv(db,'V1');
+  assert.equal(v.total,120000);assert.equal(v.items[0].harga_vendor,12000);
+  assert.equal(total(v),120000);assert.equal(v.bayar_status,'lunas');
+  assert.ok(logBayar(db).length>=1);auditCocok(db);
+});
+
+test('sinkron pass-through: retry sesudah commit tidak ganda',async()=>{
+  const{db,a}=await siap(ptSebagian);
+  a.js('_snapshotUnsub()');
+  db.gagal='sesudah';db.sisa=1;
+  await assert.rejects(a.js('syncPassthroughInvV()'));
+  assert.equal(total(inv(db,'V1')),100000,'commit pertama sudah masuk');
+  assert.equal(await a.js('syncPassthroughInvV()'),0);
+  assert.equal(inv(db,'V1').payments.length,2);assert.equal(logBayar(db).length,1);auditCocok(db);
+});
+
+test('Rekam terima pass-through melunasi invoice vendor dan tercatat di audit',async()=>{
+  const{db,a}=await siap(d=>{ptSebagian(d);d.invd[0].terima_status='belum';d.invd[0].payments=[];});
+  Object.entries({'terima-id':'D1','terima-jml':'100000','terima-tgl':'2026-12-11'}).forEach(([id,v])=>a.js(`document.getElementById('${id}').value='${v}'`));
+  a.js('saveTerima()');await a.js('flushNow()');await tunggu();
+  const s=server(db);
+  assert.equal(s.invd[0].terima_status,'lunas');assert.equal(s.invd[0].payments.length,1);
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(inv(db,'V1').bayar_status,'lunas');
+  assert.equal(inv(db,'V1').payments[1].tgl,'2026-12-11');
+  assert.equal(s.log.filter(l=>l.action==='terima_invd').length,1);assert.equal(logBayar(db).length,1);auditCocok(db);
+  assert.match(a.toast.at(-1).m,/otomatis lunas/);
+});
+
+test('gabungan dua pihak lunas tapi kurang bayar menjadi belum; pass-through lama tetap lunas',()=>{
+  const awal={id:'V1',total:100,bayar_status:'belum',jatuh:'',payments:[{id:'P',jumlah:60}]};
+  const s={...awal,bayar_status:'lunas',payments:[{id:'P',jumlah:60},{id:'X',jumlah:40}]};
+  const l={...awal,total:120,bayar_status:'lunas',payments:[{id:'P',jumlah:60},{id:'Y',jumlah:60}]};
+  assert.equal(gabung3([awal],[l],[s],'invv',[])[0].bayar_status,'lunas','dua pembayaran berbeda tetap dihitung');
+  const kembar={...l,payments:[{id:'P',jumlah:60},{id:'X',jumlah:40}]};
+  const [v]=gabung3([awal],[kembar],[{...s,jatuh:'2026-12-31'}],'invv',[]);
+  assert.equal(v.total,120);assert.equal(v.bayar_status,'belum');
+  const pt={id:'V1',total:100,bayar_status:'lunas',jatuh:'',catatan:'',payments:[]};
+  assert.equal(gabung3([pt],[{...pt,jatuh:'2026-12-31'}],[{...pt,catatan:'x'}],'invv',[])[0].bayar_status,'lunas');
 });

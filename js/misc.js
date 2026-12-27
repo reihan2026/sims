@@ -164,32 +164,50 @@ function toggleHariSec(id){
   if(arrow)arrow.textContent=isCollapsed?'▲':'▼';
 }
 
-// Pelunasan otomatis invoice vendor pass-through. Hanya SISA yang dicatat (dulu
-// total penuh, jadi invoice yang direvisi naik tercatat dibayar dua kali), dan id
-// diturunkan dari keadaan invoice supaya dua tab yang menjalankannya bersamaan
-// menghasilkan satu pembayaran yang sama.
-function _lunasiPT(iv,tgl){
-  const n=invVNet_compute(iv);
-  if(!iv.payments)iv.payments=[];
-  if(n.sisa>0)iv.payments.push({id:'PT_'+iv.id+'_'+Math.round(n.paid),jumlah:n.sisa,tgl,rek_id:'',catatan:'Otomatis — dibayar dapur (pass-through)'});
-  iv.bayar_status='lunas';
-}
-
-// Auto-sync: mark invV as lunas if linked invD pass-through is already lunas
-// Runs on init to fix legacy data, and can be called manually
-function syncPassthroughInvV(){
-  const invDs=getInvD().filter(d=>d.type==='passthrough'&&d.terima_status==='lunas'&&d.pt_inv_id);
-  if(!invDs.length)return 0;
-  const invVs=getInvV();let fixed=0;
-  invDs.forEach(d=>{
-    const ivObj=invVs.find(v=>v.id===d.pt_inv_id);
-    if(ivObj&&ivObj.bayar_status!=='lunas'){
-      _lunasiPT(ivObj,(d.payments||[]).slice(-1)[0]?.tgl||today());
-      fixed++;
-    }
+// Pelunasan otomatis invoice vendor yang pass-through-nya sudah dibayar dapur.
+// d = _cache (cek awal) atau draf transaksi berisi data server.
+function _ptBelumLunas(d){
+  const out=[];
+  (d.invd||[]).forEach(x=>{
+    if(x.type!=='passthrough'||x.terima_status!=='lunas'||!x.pt_inv_id)return;
+    const iv=(d.invv||[]).find(v=>v.id===x.pt_inv_id);
+    if(iv&&iv.bayar_status!=='lunas'&&!out.some(o=>o.iv===iv))out.push({iv,invD:x});
   });
-  if(fixed>0)setInvV(invVs);
-  return fixed;
+  return out;
+}
+// Mutasi draf, dijalankan di dalam transaksi: sisa dihitung dari total & pembayaran
+// server saat itu, bukan dari cache tab. Aman diulang karena invoice yang sudah
+// lunas di server dilewati; pembayaran dan auditnya berbagi satu ID.
+function _terapkanSinkronPT(d,op){
+  const daftar=_ptBelumLunas(d);
+  daftar.forEach(({iv,invD})=>{
+    const {sisa}=invVNet_compute(iv),id=op+'_'+iv.id;
+    if(sisa>0){
+      if(!iv.payments)iv.payments=[];
+      iv.payments.push({id,jumlah:sisa,tgl:(invD.payments||[]).slice(-1)[0]?.tgl||today(),rek_id:'',catatan:'Otomatis — dibayar dapur (pass-through)'});
+    }
+    iv.bayar_status='lunas';
+    _logDraf(d,id,'bayar_invv','Pelunasan otomatis pass-through','invv',iv.id,iv.no,fmtF(sisa)+' ke '+iv.vendor+' · dibayar dapur lewat '+invD.no);
+  });
+  return daftar.length;
+}
+// Dijalankan saat aplikasi dibuka, setelah Rekam terima pass-through, dan dari
+// tombol Sync vendor. Mengembalikan jumlah invoice yang dilunasi; melempar error
+// kalau server belum mengonfirmasi (aman dipanggil lagi).
+async function syncPassthroughInvV(){
+  if(!_ptBelumLunas(_cache).length)return 0;
+  const op=_opId();
+  _dirty.add('invv'); // edit invoice di tab ini ikut digabung sebelum sisa dihitung
+  const n=await _tulisServer(['invv','invd','log'],d=>_terapkanSinkronPT(d,op));
+  _setelahBayar();_reRenderActivePage();
+  return n;
+}
+async function sinkronPTdenganPesan(pesan,pesanNol){
+  try{showToast(await _batasWaktu(syncPassthroughInvV())?pesan:pesanNol);}
+  catch(e){
+    console.error('[SIMS] sinkron pass-through:',e);
+    showToast('Pelunasan invoice vendor belum terkonfirmasi — tekan Sync vendor untuk mengulang, tidak akan tercatat dua kali.',true);
+  }
 }
 
 // Sync: create missing passthrough invD for invV that were converted to pass-through

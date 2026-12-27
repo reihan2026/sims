@@ -33,8 +33,9 @@ Buka `http://127.0.0.1:8123/tests/restore-ui.html?bukti=1`. Setiap skenario dija
 Yang diperiksa dari hasil render: pesan, tombol (terlihat, tidak tertutup, bisa
 diklik, tulisannya benar), modal tidak melebar, tidak ada penulisan sebelum
 konfirmasi, retry, satu entri log, dan reload hanya setelah verifikasi server.
-Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`; tabel memuat rinciannya dan
-tampilan tiap skenario tetap terlihat di bawahnya untuk tangkapan layar.
+Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`, disertai waktu dan versi
+browser. Kolom Bukti memuat pesan dan tombol yang terlihat di tiap tahap serta
+urutan operasi sampai reload (`set data → get data server → reload`); tampilan tiap skenario tetap terlihat di bawahnya untuk tangkapan layar.
 
 Kalau server lokal tidak diizinkan, Chrome bisa membuka berkasnya langsung.
 Pakai profil sementara, jangan profil harian:

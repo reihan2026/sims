@@ -11,7 +11,11 @@
 # Status revisi validasi tipe bidang
 Revisi ini menambah aturan tipe per bidang di js/restore.js, tes otomatisnya, dan skenario UI "Tipe bidang salah". Hasil 34/34 di atas berasal dari harness sebelum skenario itu ada (17 tahap × 2 layar); harness sekarang berisi 36.
 
-Sesi yang menulis revisi hanya punya alat baca/tulis berkas, tanpa terminal atau browser, jadi belum ada yang dijalankan atas kode revisi ini:
+Reviewer menjalankan tes otomatis pada commit 9d7dc56: 51 lulus, 21 gagal. Penyebabnya invoice di fixture tidak punya `tgl`, sehingga ditolak validasi sebelum mencapai skenario yang diuji.
+
+Perbaikannya di fixture (`tests/firestore-palsu.js`), bukan di aturan. Semua jalur pembuatan invoice di SIMS mengisi `tgl`, dan daftar invoice belum dibayar di `js/dashboard.js` memanggil `a.tgl.localeCompare` tanpa pengaman, jadi backup tanpa `tgl` akan merusak dashboard setelah reload. Teks kosong tetap diterima. Tes baru memastikan fixture dasar lolos validasi dan `tgl` yang hilang ditolak.
+
+Sesi yang menulis perbaikan ini hanya punya alat baca/tulis berkas, tanpa terminal atau browser, jadi belum ada yang dijalankan atas perbaikan ini:
 
 | Pemeriksaan | Perintah | Hasil |
 | --- | --- | --- |

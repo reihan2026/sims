@@ -73,6 +73,7 @@ function terlihat(id){
   const x=r.left+r.width/2,y=r.top+r.height/2;
   return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(x,y));
 }
+const bukti=[]; // pesan & tombol yang terlihat per tahap, lalu urutan operasi; tampil di tabel ?bukti=1
 function periksa(tahap,pesan,tombol,gagal){
   const cek=(ok,apa)=>{if(!ok)gagal.push(tahap+': '+apa);};
   const teks=el('restore-body').innerText;
@@ -85,6 +86,8 @@ function periksa(tahap,pesan,tombol,gagal){
     cek(terlihat(id)&&!el(id).disabled,'tombol '+id+' tidak terlihat atau tidak bisa diklik');
     cek(el(id).textContent===harap,'tombol '+id+' bertulisan "'+el(id).textContent+'"');
   });
+  const utama=el('restore-body').querySelector('strong');
+  bukti.push(tahap+': "'+(utama?utama.innerText:'')+'" ['+['restore-batal','restore-muat','restore-jalan'].filter(terlihat).map(id=>el(id).innerText).join(' | ')+']');
   const m=document.querySelector('#modal-restore .modal');
   cek(m.scrollWidth<=m.clientWidth+1,'modal melebar melewati layar');
 }
@@ -124,6 +127,7 @@ async function ujiSkenario(n,tahap){
   await sampai(()=>muatUlang>0,'reload');
   const j=palsu.jurnal,iTulis=j.map(x=>x.op==='set'&&x.id==='data').lastIndexOf(true);
   const iBaca=j.findIndex((x,i)=>i>iTulis&&x.op==='get'&&x.id==='data'&&x.sumber==='server');
+  bukti.push('urutan: '+j.slice(iTulis).map(x=>[x.op,x.id,x.sumber].filter(Boolean).join(' ')).join(' → '));
   if(iBaca<0||j.findIndex(x=>x.op==='reload')<iBaca)gagal.push('reload terjadi sebelum verifikasi server');
   if(palsu.dok.get('data').log.filter(l=>l.action==='restore_backup').length!==1)gagal.push('entri log restore tidak tepat satu');
   return gagal;
@@ -138,21 +142,22 @@ function bukaBukti(){
     daftar.push(...(s.tolak?[[n,'ringkas']]:s.gagal?[[n,'jalan'],[n,'ulang']]:[[n,'ringkas'],[n,'jalan']]));
   });
   const layar=[['Desktop',1280,800],['Ponsel',390,844]],total=daftar.length*layar.length,hasil={};
-  document.body.innerHTML='<div style="padding:16px"><h2 id="b-judul"></h2><table class="tbl" style="margin:10px 0"><thead><tr><th>Layar</th><th>Skenario</th><th>Tahap</th><th>Hasil</th></tr></thead><tbody id="b-tabel"></tbody></table><div id="b-layar" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start"></div></div>';
+  document.body.innerHTML='<div style="padding:16px"><h2 id="b-judul"></h2><table class="tbl" style="margin:10px 0"><thead><tr><th>Layar</th><th>Skenario</th><th>Tahap</th><th>Hasil</th><th>Bukti</th></tr></thead><tbody id="b-tabel"></tbody></table><div id="b-layar" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start"></div></div>';
   const judul=()=>{
     const v=Object.values(hasil),t=(v.length<total?'BERJALAN ':v.some(x=>x.length)?'GAGAL ':'LULUS ')+v.filter(x=>!x.length).length+'/'+total;
-    el('b-judul').textContent=t+' — '+navigator.userAgent;document.title=t;
+    el('b-judul').textContent=t+' — '+new Date().toLocaleString('id-ID')+' — '+navigator.userAgent;document.title=t;
   };
   judul();
   addEventListener('message',e=>{
     if(!e.data||!e.data.uji||hasil[e.data.uji])return;
     hasil[e.data.uji]=e.data.gagal;
     const td=el('td-'+e.data.uji);td.textContent=e.data.gagal.length?'GAGAL — '+e.data.gagal.join('; '):'lulus';
+    td.nextElementSibling.textContent=(e.data.bukti||[]).join(' · ');
     td.style.color=e.data.gagal.length?'var(--dn)':'var(--ac)';judul();
   });
   layar.forEach(([nama,w,h])=>daftar.forEach(([n,tahap])=>{
     const kunci=nama+'-'+n+'-'+tahap;
-    el('b-tabel').insertAdjacentHTML('beforeend','<tr><td>'+nama+' '+w+'×'+h+'</td><td>'+SKENARIO[n].nama+'</td><td>'+tahap+'</td><td id="td-'+kunci+'">menunggu</td></tr>');
+    el('b-tabel').insertAdjacentHTML('beforeend','<tr><td>'+nama+' '+w+'×'+h+'</td><td>'+SKENARIO[n].nama+'</td><td>'+tahap+'</td><td id="td-'+kunci+'">menunggu</td><td style="font-size:11px"></td></tr>');
     const f=document.createElement('figure');f.innerHTML='<figcaption style="font-size:12px;margin-bottom:4px">'+nama+' · '+SKENARIO[n].nama+' · '+tahap+'</figcaption>';
     const i=document.createElement('iframe');i.width=w;i.height=h;i.style.border='1px solid var(--bd)';
     i.src=location.pathname+'?skenario='+n+'&uji='+tahap+'&kunci='+kunci;
@@ -185,7 +190,7 @@ el('unduh').href=URL.createObjectURL(new Blob([lengkap()],{type:'application/jso
     gagal=[e.message];
     catat('Gagal: '+e.message+' — file:// butuh server lokal atau flag di tests/README.md');
   }
-  if(uji)parent.postMessage({uji:q.get('kunci'),gagal:gagal||['skenario tidak dikenal']},'*');
+  if(uji)parent.postMessage({uji:q.get('kunci'),gagal:gagal||['skenario tidak dikenal'],bukti},'*');
 })();
 </script>
 </body>

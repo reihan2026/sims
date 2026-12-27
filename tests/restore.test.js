@@ -99,6 +99,8 @@ test('tipe, versi, dan relasi salah ditolak sebelum mutasi',async t=>{
     ['jumlah pembayaran teks',b=>{b.invv[0].payments[0].jumlah='1000';return b;},/jumlah bukan angka/],
     ['ongkir teks',b=>{b.invv[0].ongkir='5';return b;},/ongkir bukan angka/],
     ['nomor invD objek',b=>{b.invd[0].no={};return b;},/Invoice dapur D1: no harus/],
+    ['tanggal invV hilang',b=>{delete b.invv[0].tgl;return b;},/Invoice vendor INV-V-001: tgl tidak ada/],
+    ['tanggal invD hilang',b=>{delete b.invd[0].tgl;return b;},/Invoice dapur INV-D-001: tgl tidak ada/],
     ['tanggal invD angka',b=>{b.invd[0].tgl=1;return b;},/tgl harus/],
     ['invD markup tanpa items',b=>{delete b.invd[0].items;return b;},/items/],
     ['pengembalian rekening tanpa jumlah',b=>{b.rek[0].pengembalian=[{}];return b;},/jumlah tidak ada/],
@@ -127,6 +129,15 @@ test('master format lama (dapur string, field opsional kosong) tetap diterima',a
   u.buka(b);await u.jalan();
   assert.equal(u.js('_rsJob.sukses'),true);
   sama(u.dok('data').master,b.master);
+});
+
+// Kalau fixture ditolak validasi, semua skenario di bawah tidak menguji apa pun
+test('fixture dasar lolos validasi dan bisa dijalankan',async()=>{
+  for(const jenis of ['backup','lama']){
+    const u=await siapkan();u.buka(u[jenis]());
+    assert.deepEqual(u.ambil('_rsJob.hasil.galat'),[],jenis);
+    assert.equal(u.el['restore-jalan'].style.display,'',jenis);
+  }
 });
 
 // Setiap bidang di RESTORE_ATURAN, di kedalaman mana pun, harus menolak {} / teks

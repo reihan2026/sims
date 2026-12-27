@@ -35,7 +35,8 @@ sims/
 │   └── style.css       — all CSS (~195 lines)
 └── js/
     ├── firebase.js     — Firebase init & auth
-    ├── data.js         — _cache, loadAllData, saveData, batch write, accessors
+    ├── gabung.js       — penggabungan tiga arah (dasar/lokal/server) untuk sims/data
+    ├── data.js         — _cache, loadAllData, saveData, _tulisServer (transaksi), accessors
     ├── utils.js        — constants, utils, render cache (_rc), navigation
     ├── master.js       — master data (dapur, vendor, kategori) + rekening
     ├── po-form.js      — form PO baru, import Excel/paste, savePO
@@ -96,6 +97,8 @@ Accessors follow the pattern `getPOs()`, `getInvV()`, `getInvD()`, `getReks()`, 
 **Firestore document size** — all data is one document with a 1MB hard limit. The save bar shows current size. Warn at >700KB, error at >900KB. Avoid storing large blobs in `_cache` keys (files are stored separately under `file_*` keys).
 
 **Single file** — all changes are inline in `index.html`. No imports, no modules, no bundler. CDN scripts (Firebase 10.12.0, SheetJS 0.18.5, Chart.js 4.4.0) are loaded via `<script src>` tags.
+
+**Writing `sims/data`** — never call `.set()`/`.update()` on `sims/data` directly. All writes go through `_tulisServer(keys, mutasi)`, which re-reads the document in a Firestore transaction and three-way merges dirty keys. Vendor payments, pass-through conversion, vendor invoice deletion and Kopra recording use a `mutasi(d)` with a stable operation ID (`payments[].id` = `log[].id`) so retries are idempotent; `mutasi` may run more than once and must only touch the draft `d`. Tests: `node --test tests/pembayaran/pembayaran.test.js`; UI preview: `node tests/pembayaran/buat-pratinjau.js`.
 
 **Concurrent edits** — if a snapshot arrives while local dirty keys exist, a banner warns the user. Don't add `await` calls inside the snapshot handler body; it must stay synchronous past the dirty-check.
 

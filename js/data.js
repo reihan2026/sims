@@ -31,21 +31,20 @@ function loadAllData(){
     if(_snapshotUnsub){_snapshotUnsub();_snapshotUnsub=null;}
 
     let resolved=false;
-    _snapshotUnsub=db.collection('sims').doc('data').onSnapshot(
-      {includeMetadataChanges:false},
-      snap=>{
-        // Skip snapshots triggered by our own pending write to avoid render flicker
-        if(_ignoreNextSnapshot&&snap.metadata.hasPendingWrites){return;}
-        _ignoreNextSnapshot=false;
+    _revAkhir=0;_snapTunda=null;
+    const terima=snap=>{
+        // Transaksi sedang berjalan: tunda. Hasil transaksi masuk ke _cache lebih
+        // dulu, baru snapshot ini — kalau dibalik, perubahan lokal yang sedang
+        // dikirim bisa terbaca sebagai perubahan pengguna lain.
+        if(_saving&&resolved){_snapTunda=()=>terima(snap);return;}
 
-        if(snap.exists){
-          const d=snap.data();
-          // Only update keys that aren't currently dirty (avoid overwriting unsaved local edits)
-          Object.keys(_cache).forEach(k=>{
-            if(!_dirty.has(k)&&d[k]!==undefined)_cache[k]=d[k];
-          });
-          Object.keys(d).forEach(k=>{if(k.startsWith('file_'))_cache[k]=d[k];});
-        }
+        // Perubahan server DIGABUNG ke _cache (lihat js/gabung.js), jadi edit
+        // lokal yang belum tersimpan dan pembayaran baru sama-sama bertahan.
+        // null = snapshot lebih tua dari hasil simpan terakhir tab ini.
+        const berubah=snap.exists?_terapkanServer(snap.data()):false;
+        if(berubah===null)return;
+        // Gema simpanan sendiri: isinya sudah ada di _cache, tidak perlu render ulang
+        if(resolved&&!berubah){_hideOfflineBanner();return;}
         _dataLoaded=true;
 
         // Auto-fix counter from existing data
@@ -113,7 +112,7 @@ function loadAllData(){
         try{localStorage.setItem('sims_cache',JSON.stringify({data:{po:_cache.po,invv:_cache.invv,invd:_cache.invd,rek:_cache.rek,master:_cache.master},saved:new Date().toISOString()}));}catch(e){}
 
         // Detect concurrent edit from another user
-        if(!_ignoreNextSnapshot&&_dirty.size>0&&resolved){_showConcurrentWarning();}
+        if(_dirty.size>0&&resolved){_showConcurrentWarning();}
 
         // Cek ukuran begitu data dimuat — jangan tunggu sampai ada yang
         // mencoba menyimpan baru ketahuan dokumennya sudah penuh.
@@ -130,13 +129,23 @@ function loadAllData(){
           // Subsequent snapshots — re-render active page if not in middle of editing
           _reRenderActivePage();
         }
-      },
+    };
+    _snapshotUnsub=db.collection('sims').doc('data').onSnapshot(
+      {includeMetadataChanges:false},
+      terima,
       err=>{
         console.error('[SIMS] onSnapshot error:',err);
         // Try to load from localStorage as read-only fallback
         try{
           const cached=localStorage.getItem('sims_cache');
-          if(cached){const{data,saved}=JSON.parse(cached);Object.assign(_cache,data);_showOfflineBanner(saved);_dataLoaded=true;}
+          if(cached){
+            const{data,saved}=JSON.parse(cached);
+            // Hanya kalau server belum sempat termuat: menimpa _cache yang sudah
+            // berisi data server dengan salinan lama akan terbaca sebagai edit.
+            // _dasar ikut diisi supaya yang terkirim nanti cuma perubahan nyata.
+            if(!_dataLoaded)Object.keys(data).forEach(k=>{if(data[k]===undefined)return;_cache[k]=data[k];_dasar[k]=stripUndefined(data[k]);});
+            _showOfflineBanner(saved);_dataLoaded=true;
+          }
         }catch(e){}
         if(!resolved){resolved=true;resolve();}
       }
@@ -225,9 +234,11 @@ function toggleRekon(key){const s=_rekonKeys();if(s.has(key))s.delete(key);else 
 const _dirty=new Set();
 let _saveTimer=null;
 let _saving=false;
-let _pendingAfterSave=false;
 let _snapshotUnsub=null; // onSnapshot unsubscribe handle
-let _ignoreNextSnapshot=false; // skip snapshot triggered by our own save
+let _snapTunda=null;     // snapshot yang datang saat transaksi berjalan
+let _revAkhir=0;         // sims/data.simpan_rev terakhir yang sudah masuk _cache
+let _antreanTulis=Promise.resolve(); // satu transaksi pada satu waktu per tab
+const _dasar=stripUndefined(_cache); // isi server terakhir yang dikenal, per key
 let _currentPage='dash'; // track active page for selective re-render
 const _pg={invv:0,invd:0,daftar:0};
 const _pgHash={invv:'',invd:'',daftar:''};
@@ -263,26 +274,120 @@ function _setSaveStatus(msg,color){
   if(el){el.textContent=msg;el.style.color=color||'var(--t3)';}
 }
 
+// Gabungkan isi server ke _cache. false = tidak ada yang baru, null = basi.
+function _terapkanServer(d){
+  const rev=d.simpan_rev||0;
+  if(rev<_revAkhir)return null;
+  _revAkhir=rev;
+  let berubah=false;
+  Object.keys(_cache).forEach(k=>{
+    if(k.startsWith('file_')||d[k]===undefined||_samaIsi(d[k],_dasar[k]))return;
+    const baru=stripUndefined(d[k]);
+    _cache[k]=stripUndefined(gabung3(_dasar[k],_cache[k],baru,k,[]));
+    _dasar[k]=baru;berubah=true;
+  });
+  Object.keys(d).forEach(k=>{if(k.startsWith('file_'))_cache[k]=d[k];});
+  if(berubah)_rc.invalidate();
+  return berubah;
+}
+
+// Penolakan pasti dari dalam mutasi: tidak ada yang tertulis. Error lain
+// (jaringan, dll) artinya hasil simpan BELUM PASTI.
+function _tolak(pesan){const e=new Error(pesan);e.tolak=true;return e;}
+
+// SATU-SATUNYA jalan menulis sims/data. Semua key kotor + `kunci` dibaca ulang
+// dari server di dalam transaksi, digabung, lalu ditulis bersama. `mutasi(d)`
+// (opsional) mengubah draf d dan boleh dijalankan ulang oleh Firestore saat ada
+// tabrakan, jadi hanya boleh menyentuh d dan harus aman diulang (id stabil).
+function _tulisServer(kunci,mutasi){
+  const p=_antreanTulis.then(()=>_tulisServerInti(kunci||[],mutasi));
+  _antreanTulis=p.catch(()=>{});
+  return p;
+}
+async function _tulisServerInti(kunci,mutasi){
+  if(!_currentUser)throw _tolak('Sesi berakhir — masuk lagi lalu ulangi.');
+  if(!_dataLoaded)throw _tolak('Data SIMS belum selesai dimuat — tunggu sebentar lalu ulangi.');
+  const kotor=[..._dirty],semua=[...new Set([...kotor,...kunci])];
+  if(!semua.length)return undefined;
+  if(_saveTimer){clearTimeout(_saveTimer);_saveTimer=null;}
+  _dirty.clear();_saving=true;
+  const dasar={},lokal={};
+  semua.forEach(k=>{dasar[k]=_dasar[k];lokal[k]=stripUndefined(_cache[k]);});
+  let dibaca=null;
+  try{
+    const ref=db.collection('sims').doc('data');
+    const r=await db.runTransaction(async tx=>{
+      const snap=await tx.get(ref);
+      const server=snap.exists?snap.data():{};
+      dibaca=server;
+      const d={},konflik=[];
+      semua.forEach(k=>{
+        const s=server[k];
+        d[k]=stripUndefined(s===undefined?lokal[k]:kotor.includes(k)?gabung3(dasar[k],lokal[k],s,k,konflik):s);
+      });
+      const hasil=mutasi?mutasi(d):undefined;
+      const payload={};
+      semua.forEach(k=>{if(d[k]!==undefined){d[k]=stripUndefined(d[k]);if(!_samaIsi(d[k],server[k]))payload[k]=d[k];}});
+      let rev=server.simpan_rev||0;
+      if(Object.keys(payload).length){
+        payload.simpan_rev=++rev;
+        // mergeFields, BUKAN merge:true. merge:true menggabungkan isi map secara
+        // dalam, jadi kunci yang dihapus di lokal (mis. arsip_ringkas['2026-11']
+        // setelah PO terakhirnya dikembalikan dari arsip) tidak pernah terhapus di
+        // server — insiden 2026-12-21: ringkasan PO 201126 tertinggal dan laporan
+        // menghitungnya dua kali. mergeFields menimpa tiap field tingkat atas yang
+        // ditulis secara utuh dan tidak menyentuh field lain.
+        tx.set(ref,payload,{mergeFields:Object.keys(payload)});
+      }
+      return{hasil,d,rev,konflik};
+    });
+    _revAkhir=Math.max(_revAkhir,r.rev);
+    let dariLain=false;
+    semua.forEach(k=>{
+      if(r.d[k]===undefined)return;
+      if(!_samaIsi(lokal[k],r.d[k]))dariLain=true;
+      // Pengguna mungkin mengedit lagi selama transaksi berjalan — pertahankan
+      if(!_samaIsi(_cache[k],r.d[k]))_cache[k]=stripUndefined(gabung3(lokal[k],_cache[k],r.d[k],k,[]));
+      _dasar[k]=r.d[k];
+    });
+    if(dariLain){_rc.invalidate();if(!mutasi)_reRenderActivePage();}
+    if(r.konflik.length){
+      console.warn('[SIMS] Perubahan bentrok dengan pengguna lain:',r.konflik);
+      if(r.konflik.some(x=>x.jenis!=='nilai'))showToast('Data yang Anda ubah/hapus juga diubah pengguna lain — periksa lagi hasilnya.',true);
+    }
+    return r.hasil;
+  }catch(e){
+    kotor.forEach(k=>_dirty.add(k));
+    if(_dirty.size&&!_saveTimer)_saveTimer=setTimeout(_flushSave,2000);
+    // Ditolak karena isi server berbeda → tampilkan isi server itu sekarang
+    if(e.tolak&&dibaca)_terapkanServer(dibaca);
+    throw e;
+  }finally{
+    _saving=false;
+    const f=_snapTunda;_snapTunda=null;
+    if(f)try{f();}catch(e){console.error('[SIMS] snapshot tertunda:',e);}
+  }
+}
+// Batas tunggu untuk form. Transaksinya sendiri tetap berjalan; mengulang dengan
+// ID operasi yang sama aman karena antre di belakangnya.
+function _batasWaktu(p,ms){
+  return Promise.race([p,new Promise((_,tolak)=>setTimeout(()=>tolak(new Error('Server belum menjawab')),ms||30000))]);
+}
+
 async function _flushSave(){
+  if(_saveTimer){clearTimeout(_saveTimer);_saveTimer=null;}
   if(!_currentUser||_dirty.size===0)return;
   if(!_dataLoaded){console.warn('[SIMS] _flushSave ditolak — data belum termuat');_dirty.clear();return;}
-  if(_saving){_pendingAfterSave=true;return;}
-  _saving=true;
   _setSaveStatus('⟳ Menyimpan...','var(--wn)');
-  const keysToSave=[..._dirty];
-  _dirty.clear();
-  _saveTimer=null;
-  const payload={};
-  keysToSave.forEach(k=>{if(_cache[k]!==undefined)payload[k]=stripUndefined(_cache[k]);});
   try{
-    _ignoreNextSnapshot=true; // our own write — skip the echo snapshot
-    // mergeFields, BUKAN merge:true. merge:true menggabungkan isi map secara
-    // dalam, jadi kunci yang dihapus di lokal (mis. arsip_ringkas['2026-11']
-    // setelah PO terakhirnya dikembalikan dari arsip) tidak pernah terhapus di
-    // server — insiden 2026-12-21: ringkasan PO 201126 tertinggal dan laporan
-    // menghitungnya dua kali. mergeFields menimpa tiap field tingkat atas yang
-    // ditulis secara utuh (sesuai _cache) dan tidak menyentuh field lain.
-    await db.collection('sims').doc('data').set(payload,{mergeFields:Object.keys(payload)});
+    await _tulisServer([]);
+    _statusTersimpan();
+  }catch(e){
+    console.error('Firebase save error:',e);
+    _setSaveStatus('✕ Gagal simpan','var(--dn)');
+  }
+}
+function _statusTersimpan(){
     // _docSizeKB() mengecualikan file_* — lihat definisinya di atas. Riwayat:
     // indikator ini SEMPAT sengaja dibuat menghitung file_* (2026-08-28) karena
     // saat itu lampiran memang masih ikut tertulis ke dokumen ini dan
@@ -297,21 +402,12 @@ async function _flushSave(){
     setTimeout(()=>_setSaveStatus(`✓ Tersimpan · ~${sizeKB} KB`,sizeKB>700?sizeColor:'var(--t3)'),2000);
     if(sizeKB>900)_showSizeWarning(sizeKB);else _hideSizeWarning();
     const cb=document.getElementById('concurrent-banner');if(cb)cb.remove();
-  }catch(e){
-    console.error('Firebase save error:',e);
-    _setSaveStatus('✕ Gagal simpan','var(--dn)');
-    keysToSave.forEach(k=>_dirty.add(k));
-    if(_saveTimer)clearTimeout(_saveTimer);
-    _saveTimer=setTimeout(_flushSave,2000);
-  }finally{
-    _saving=false;
-    if(_pendingAfterSave){_pendingAfterSave=false;_flushSave();}
-  }
 }
 
 // Force immediate save — call before critical operations
 async function flushNow(){
   if(_saveTimer){clearTimeout(_saveTimer);_saveTimer=null;}
+  await _antreanTulis; // transaksi yang sedang berjalan mungkin membawa perubahan kita
   if(_dirty.size>0)await _flushSave();
 }
 const ST={g:(k,d)=>_cache[k]!==undefined?_cache[k]:d,s:(k,v)=>{_cache[k]=v;saveData([k]);}};
@@ -436,7 +532,9 @@ function restoreData(){
         }
         ['po','invv','invd','pov','rek','vendor_saya','master','log','arsip_ringkas','arsip_idx','periode','users','ctr_invv','ctr_invd','ctr_pov'].forEach(k=>{if(data[k]!==undefined)_cache[k]=data[k];});
         addLog('restore_backup','Restore backup','sistem','','',data.exported||'unknown');
-        saveData();showToast('Restore berhasil! Memuat ulang...');setTimeout(()=>location.reload(),1200);
+        saveData();await flushNow();
+        if(_dirty.size)throw new Error('server belum menerima data hasil restore — jangan tutup halaman, penyimpanan dicoba lagi otomatis');
+        showToast('Restore berhasil! Memuat ulang...');setTimeout(()=>location.reload(),1200);
       })().catch(err=>showToast('Gagal restore: '+err.message,true));
     }catch(err){showToast('Gagal restore: '+err.message,true);}
   };r.readAsText(file);};input.click();

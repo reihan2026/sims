@@ -577,11 +577,95 @@ function saveEditInvV(){
 }
 
 // ===== BAYAR INVOICE VENDOR =====
+// Pembayaran ditulis lewat transaksi (_tulisServer di js/data.js), bukan lewat
+// _cache + saveData. Tiap percobaan punya ID operasi yang sekaligus menjadi
+// payments[].id dan log[].id: mengulang operasi yang sebenarnya sudah masuk
+// (koneksi putus sebelum jawaban datang) dikenali dan tidak dicatat dua kali.
+const _opId=()=>'OP'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);
+
+// Percobaan yang belum terkonfirmasi disimpan di browser, supaya menutup form
+// atau memuat ulang halaman tidak menghasilkan ID baru untuk pembayaran yang sama.
+const _BAYAR_TUNDA='sims_bayar_tunda';
+function _bacaBayarTunda(){try{return JSON.parse(localStorage.getItem(_BAYAR_TUNDA)||'{}')||{};}catch(e){return{};}}
+function _setBayarTunda(invId,p){
+  const m=_bacaBayarTunda();if(p)m[invId]=p;else delete m[invId];
+  try{localStorage.setItem(_BAYAR_TUNDA,JSON.stringify(m));}catch(e){console.warn('[SIMS] simpan percobaan bayar:',e);}
+}
+
+// Status simpan di dalam form. jenis: '' (sembunyikan) | proses | gagal | info
+function _statusForm(id,pesan,jenis){
+  const el=document.getElementById(id);if(!el)return;
+  const w={proses:['--wbg','--wt'],gagal:['--dbg','--dt'],info:['--ibg','--it']}[jenis];
+  el.style.display=pesan?'block':'none';el.textContent=pesan||'';
+  if(w){el.style.background='var('+w[0]+')';el.style.color='var('+w[1]+')';}
+}
+function _tombolSimpan(id,sibuk,label){const b=document.getElementById(id);if(b){b.disabled=sibuk;b.textContent=sibuk?'Menyimpan...':label;}}
+function _pesanGagal(e){
+  return e.tolak?'Tidak disimpan: '+e.message
+    :'Belum terkonfirmasi ('+e.message+'). Isian tetap ada — tekan tombol simpan lagi untuk memastikan; tidak akan tercatat dua kali.';
+}
+function _kunciBayar(iv){return(iv.payments||[]).map(p=>p.id||p.tgl+'|'+p.jumlah).sort().join(',');}
+function _setelahBayar(){
+  _rc.invalidate();_cekPindahLog();_statusTersimpan();
+  if(typeof kopraCekMenungguNanti==='function')kopraCekMenungguNanti();
+}
+
+// ----- Mutasi draf (dipanggil di dalam transaksi, boleh dijalankan ulang) -----
+function _terapkanBayar(d,p){
+  const inv=(d.invv||[]).find(v=>v.id===p.invId);
+  const ada=inv&&(inv.payments||[]).find(x=>x.id===p.op);
+  if(ada)return{sudah:true,no:inv.no,jumlah:ada.jumlah};
+  if(!inv)throw _tolak('invoice ini sudah dihapus atau diarsipkan pengguna lain.');
+  if((d.invd||[]).some(x=>x.type==='passthrough'&&x.pt_inv_id===inv.id))throw _tolak('invoice ini sudah pass-through (dibayar dapur).');
+  if(!(d.rek||[]).some(r=>r.id===p.rekId))throw _tolak('rekening yang dipilih sudah tidak ada.');
+  const n=invVNet_compute(inv);
+  // Bayar lebih dari sisa hanya ditahan kalau tagihannya berubah sejak dilihat
+  if((n.paid!==p.lihatPaid||n.netTotal!==p.lihatNet)&&p.jumlah>n.sisa)
+    throw _tolak('tagihan '+inv.no+' berubah oleh pengguna lain, sisa sekarang '+fmtF(n.sisa)+'. Periksa jumlahnya.');
+  if(!inv.payments)inv.payments=[];
+  inv.payments.push({id:p.op,jumlah:p.jumlah,tgl:p.tgl,rek_id:p.rekId,catatan:p.catatan});
+  if(n.paid+p.jumlah>=n.netTotal)inv.bayar_status='lunas';
+  if(p.cb>0){if(!inv.cashbacks)inv.cashbacks=[];inv.cashbacks.push({id:p.op+'_cb',jumlah:p.cb,tgl:p.cbTgl,rek_id:p.rekId,catatan:'Cashback saat bayar'});}
+  _logDraf(d,p.op,'bayar_invv','Bayar vendor','invv',inv.id,inv.no,fmtF(p.jumlah)+' ke '+inv.vendor);
+  return{no:inv.no,jumlah:p.jumlah};
+}
+// p.sisa = {invId: sisa yang dilihat pengguna}. Semua tercatat atau tidak sama sekali.
+function _terapkanBulkBayar(d,p){
+  const pid=id=>p.op+'_'+id;
+  const lama=[];
+  (d.invv||[]).forEach(v=>(v.payments||[]).forEach(x=>{if(x.id===pid(v.id))lama.push(x);}));
+  if(lama.length||(d.log||[]).some(l=>l.id===p.op))return{sudah:true,n:lama.length,sum:lama.reduce((s,x)=>s+x.jumlah,0)};
+  if(!(d.rek||[]).some(r=>r.id===p.rekId))throw _tolak('rekening yang dipilih sudah tidak ada.');
+  const pt=new Set((d.invd||[]).filter(x=>x.type==='passthrough').map(x=>x.pt_inv_id));
+  const pasang=Object.keys(p.sisa).map(id=>({id,inv:(d.invv||[]).find(v=>v.id===id)}));
+  const beda=pasang.filter(({id,inv})=>!inv||inv.bayar_status==='lunas'||pt.has(id)||invVNet_compute(inv).sisa!==p.sisa[id]);
+  if(beda.length)throw _tolak((beda.map(x=>x.inv&&x.inv.no).filter(Boolean).join(', ')||beda.length+' invoice')+' berubah oleh pengguna lain. Daftar sudah diperbarui — periksa lalu simpan lagi.');
+  let n=0,sum=0;
+  pasang.forEach(({id,inv})=>{
+    const sisa=p.sisa[id];inv.bayar_status='lunas';if(sisa<=0)return;
+    if(!inv.payments)inv.payments=[];
+    inv.payments.push({id:pid(id),jumlah:sisa,tgl:p.tgl,rek_id:p.rekId,catatan:'Bulk rekam bayar'});
+    n++;sum+=sisa;
+  });
+  _logDraf(d,p.op,'bayar_invv','Bulk bayar vendor','invv','','',n+' invoice · '+fmtF(sum));
+  return{n,sum};
+}
+
+let _bayarAktif=null; // {invId,op,lihatPaid,lihatNet,sibuk} milik form yang terbuka
+function _isiInfoBayar(inv){
+  const n=invVNet(inv);
+  document.getElementById('bayar-invv-info').innerHTML=`<strong>${inv.no}</strong> — ${inv.vendor}<br>Total: <span class="num">${fmtF(inv.total)}</span>${n.retur>0?` · Net: ${fmtF(n.netTotal)}`:''} · Sisa: <span class="num r">${fmtF(n.sisa)}</span>`;
+  if(_bayarAktif){_bayarAktif.lihatPaid=n.paid;_bayarAktif.lihatNet=n.netTotal;}
+}
 function openBayarInvV(invId){
   const inv=getInvV().find(v=>v.id===invId);if(!inv)return;
   const n=invVNet(inv);const vObj=getVendorObj(inv.vendor);
+  let tunda=_bacaBayarTunda()[invId]||null;
+  if(tunda&&(inv.payments||[]).some(p=>p.id===tunda.op)){_setBayarTunda(invId,null);tunda=null;}
+  _bayarAktif={invId,op:tunda?tunda.op:_opId(),sibuk:false};
   document.getElementById('bayar-invv-id').value=invId;document.getElementById('bayar-invv-jml').value=Math.max(0,n.sisa);document.getElementById('bayar-invv-tgl').value=today();document.getElementById('bayar-invv-cat').value='';
-  document.getElementById('bayar-invv-info').innerHTML=`<strong>${inv.no}</strong> — ${inv.vendor}<br>Total: <span class="num">${fmtF(inv.total)}</span>${n.retur>0?` · Net: ${fmtF(n.netTotal)}`:''} · Sisa: <span class="num r">${fmtF(n.sisa)}</span>`;
+  _isiInfoBayar(inv);
+  _statusForm('bayar-invv-status','','');_tombolSimpan('bayar-invv-save',false,'Rekam pembayaran');
   populateRek('bayar-invv-rek','bayar-invv-rek-empty');
   // Show cashback section if: vendor marked as cashback in master, OR vendor has cashback history in any invoice
   const hasCBHistory=getInvV().some(iv=>iv.vendor===inv.vendor&&(iv.cashbacks||[]).length>0);
@@ -591,6 +675,13 @@ function openBayarInvV(invId){
   // Konversi pass-through hanya relevan selama invoice belum jadi pass-through
   const kb=document.getElementById('bayar-konv-pt');
   if(kb)kb.style.display=isPassthrough(invId)?'none':'';
+  if(tunda){
+    document.getElementById('bayar-invv-jml').value=tunda.jumlah;document.getElementById('bayar-invv-tgl').value=tunda.tgl;
+    document.getElementById('bayar-invv-rek').value=tunda.rekId;document.getElementById('bayar-invv-cat').value=tunda.catatan||'';
+    if(tunda.cb>0){document.getElementById('bayar-cb-jml').value=tunda.cb;document.getElementById('bayar-cb-tgl').value=tunda.cbTgl;}
+    _bayarAktif.lihatPaid=tunda.lihatPaid;_bayarAktif.lihatNet=tunda.lihatNet;
+    _statusForm('bayar-invv-status','Percobaan sebelumnya belum terkonfirmasi. Isiannya dipulihkan — tekan Rekam pembayaran untuk memastikan; tidak akan tercatat dua kali.','info');
+  }
   openModal('modal-bayar-invv');
 }
 
@@ -604,21 +695,34 @@ function konversiPTdariBayar(){
   closeModal('modal-bayar-invv');
   openKonversiPT(id);
 }
-function saveBayarInvV(){
-  const invId=document.getElementById('bayar-invv-id').value;const jml=parseFloat(document.getElementById('bayar-invv-jml').value)||0;
+async function saveBayarInvV(){
+  const akt=_bayarAktif;if(!akt||akt.sibuk)return;
+  const jml=parseFloat(document.getElementById('bayar-invv-jml').value)||0;
   if(jml<=0){showToast('Jumlah bayar harus lebih dari 0!',true);return;}
   const rekId=document.getElementById('bayar-invv-rek').value;if(!rekId){showToast('Pilih rekening!',true);return;}
-  const invs=getInvV();const inv=invs.find(v=>v.id===invId);if(!inv)return;
-  if(!inv.payments)inv.payments=[];
-  inv.payments.push({id:uid(),jumlah:jml,tgl:document.getElementById('bayar-invv-tgl').value,rek_id:rekId,catatan:document.getElementById('bayar-invv-cat').value});
-  // Calculate from updated payments directly — not from cache which is stale
-  const totalPaid=inv.payments.reduce((s,p)=>s+p.jumlah,0);
-  const totalRetur=(inv.returs||[]).reduce((s,r)=>s+r.val,0);
-  const netTotal=Math.max(0,inv.total-totalRetur);
-  if(totalPaid>=netTotal)inv.bayar_status='lunas';
-  const cbJml=parseFloat(document.getElementById('bayar-cb-jml').value)||0;
-  if(cbJml>0){if(!inv.cashbacks)inv.cashbacks=[];inv.cashbacks.push({id:uid(),jumlah:cbJml,tgl:document.getElementById('bayar-cb-tgl').value,rek_id:rekId,catatan:'Cashback saat bayar'});}
-  addLog('bayar_invv','Bayar vendor','invv',inv.id,inv.no,fmtF(jml)+' ke '+inv.vendor);setInvV(invs);closeModal('modal-bayar-invv');showToast('Pembayaran direkam!');if(_currentPage==='inv-vendor')renderInvV();else segarkanHalamanAktif();
+  const tgl=document.getElementById('bayar-invv-tgl').value;if(!tgl){showToast('Isi tanggal bayar!',true);return;}
+  const p={op:akt.op,invId:akt.invId,jumlah:jml,tgl,rekId,catatan:document.getElementById('bayar-invv-cat').value,
+    cb:parseFloat(document.getElementById('bayar-cb-jml').value)||0,cbTgl:document.getElementById('bayar-cb-tgl').value,
+    lihatPaid:akt.lihatPaid,lihatNet:akt.lihatNet};
+  akt.sibuk=true;_setBayarTunda(p.invId,p);
+  _tombolSimpan('bayar-invv-save',true);_statusForm('bayar-invv-status','Menyimpan pembayaran ke server...','proses');
+  try{
+    const h=await _batasWaktu(_tulisServer(['invv','invd','rek','log'],d=>_terapkanBayar(d,p)));
+    _setBayarTunda(p.invId,null);_setelahBayar();
+    // Form bisa sudah ditutup & dibuka untuk invoice lain selama menunggu
+    if(_bayarAktif===akt){closeModal('modal-bayar-invv');_bayarAktif=null;}
+    showToast(h.sudah?'Pembayaran '+h.no+' '+fmtF(h.jumlah)+' ternyata sudah tersimpan — tidak dicatat ulang.':'Pembayaran tersimpan!');
+    if(_currentPage==='inv-vendor')renderInvV();else segarkanHalamanAktif();
+  }catch(e){
+    console.error('[SIMS] bayar vendor:',e);
+    if(e.tolak)_setBayarTunda(p.invId,null);
+    akt.sibuk=false;
+    if(_bayarAktif!==akt){showToast(_pesanGagal(e),true);return;}
+    _tombolSimpan('bayar-invv-save',false,e.tolak?'Rekam pembayaran':'Coba simpan lagi');
+    _statusForm('bayar-invv-status',_pesanGagal(e),'gagal');
+    const inv=getInvV().find(v=>v.id===akt.invId);
+    if(e.tolak&&inv)_isiInfoBayar(inv);
+  }
 }
 
 function uploadInvVFile(invId){
@@ -738,9 +842,9 @@ function saveRetur(){
 // itu sudah pernah ditagihkan ke dapur — mengkonversi jadi pass-through berarti
 // menagih barang yang sama untuk kedua kalinya. Arah sebaliknya sudah dijaga di
 // loadInvDItems (js/invoice-dapur.js), arah ini dulu tidak.
-function _ptSudahDitagihMarkup(invVId){
+function _ptSudahDitagihMarkup(invVId,invDs){
   const out=[];
-  getInvD().forEach(d=>{
+  (invDs||getInvD()).forEach(d=>{
     if((d.type||'markup')==='passthrough')return;
     (d.items||[]).forEach(i=>{
       if(i.invv_id!==invVId)return;
@@ -775,8 +879,11 @@ function openKonversiPT(invVId){
     ${payments.length
       ?`<br><span style="font-size:11px;color:var(--dn)">${payments.length} pembayaran manual akan dihapus: ${payments.map(p=>fmtF(p.jumlah)).join(', ')}</span>`
       :'<br><span style="font-size:11px;color:var(--t3)">Belum ada pembayaran manual yang perlu dihapus</span>'}`;
+  _konvAktif={invId:invVId,op:_opId(),lihatBayar:_kunciBayar(inv),lihatTotal:inv.total,sibuk:false};
+  _statusForm('konv-status','','');_tombolSimpan('konv-save',false,'Tandai lunas (pass-through)');
   openModal('modal-konversi-pt');
 }
+let _konvAktif=null;
 
 function hitungKonvCB(){
   const inv=getInvV().find(v=>v.id===document.getElementById('konv-invv-id').value);
@@ -795,36 +902,52 @@ function hitungKonvCB(){
   }
 }
 
-function saveKonversiPT(){
-  const invVId=document.getElementById('konv-invv-id').value;
+async function saveKonversiPT(){
+  const akt=_konvAktif;if(!akt||akt.sibuk)return;
   const alasan=document.getElementById('konv-alasan').value.trim()||'Pembayaran langsung dari dapur ke vendor';
   const adaCB=document.getElementById('konv-ada-cashback').checked;
   const cbPct=adaCB?parseFloat(document.getElementById('konv-cb-pct').value)||0:0;
   const cbNominal=adaCB?parseFloat(document.getElementById('konv-cb-nominal').value)||0:0;
-  const invVs=getInvV();const iv=invVs.find(v=>v.id===invVId);if(!iv)return;
-  // Penjaga kedua — modal bisa saja sudah terbuka sebelum invoice markup dibuat
-  const _bentrok=_ptSudahDitagihMarkup(invVId);
-  if(_bentrok.length){
-    showToast('Dibatalkan — item dari '+iv.no+' sudah ditagihkan lewat '+
-      [...new Set(_bentrok.map(x=>x.invD))].join(', ')+'. Hapus baris itu dulu sebelum dikonversi.',true);
-    closeModal('modal-konversi-pt');return;
+  akt.sibuk=true;_tombolSimpan('konv-save',true);_statusForm('konv-status','Menyimpan konversi ke server...','proses');
+  try{
+    const h=await _batasWaktu(_konversiPTSimpan({op:akt.op,invId:akt.invId,alasan,tgl:today(),adaCB,cbPct,cbNominal,lihatBayar:akt.lihatBayar,lihatTotal:akt.lihatTotal}));
+    _setBayarTunda(akt.invId,null);
+    if(_konvAktif===akt){closeModal('modal-konversi-pt');_konvAktif=null;}
+    showToast(h.sudah?'Konversi '+h.no+' ternyata sudah tersimpan — tidak dicatat ulang.'
+      :`Invoice dikonversi ke pass-through${h.hapusCount?' — '+h.hapusCount+' pembayaran lama dihapus':''}.`);
+    segarkanHalamanAktif();
+  }catch(e){
+    console.error('[SIMS] konversi pass-through:',e);
+    akt.sibuk=false;
+    if(_konvAktif!==akt){showToast(_pesanGagal(e),true);return;}
+    _tombolSimpan('konv-save',false,e.tolak?'Tandai lunas (pass-through)':'Coba simpan lagi');
+    _statusForm('konv-status',_pesanGagal(e),'gagal');
   }
-  const {hapusCount}=_konversiPTApply(invVId,{alasan,tgl:today(),adaCB,cbPct,cbNominal});
-  addLog('konversi_pt','Konversi pass-through','invv',invVId,iv.no,alasan+(hapusCount?' · '+hapusCount+' bayar dihapus':''));
-  closeModal('modal-konversi-pt');
-  showToast(`Invoice dikonversi ke pass-through${hapusCount?' — '+hapusCount+' pembayaran lama dihapus':''}.`);
-  segarkanHalamanAktif();
 }
 
-// Inti konversi pass-through tanpa UI — dipakai modal Konversi dan rekonsiliasi
+// Konversi pass-through tanpa UI — dipakai modal Konversi dan rekonsiliasi
 // Export Kopra (js/kopra.js), yang butuh tanggal = tanggal transfer, bukan hari ini.
-// Pemanggil wajib sudah memeriksa _ptSudahDitagihMarkup & isPassthrough, dan
-// mencatat addLog sendiri.
-function _konversiPTApply(invVId,{alasan,tgl,adaCB=false,cbPct=0,cbNominal=0}){
-  const invVs=getInvV();const iv=invVs.find(v=>v.id===invVId);if(!iv)return{hapusCount:0};
+// Invoice vendor, invoice dapur, nomor, dan log ditulis dalam satu transaksi.
+async function _konversiPTSimpan(p){
+  const h=await _tulisServer(['po','invv','invd','ctr_invd','log'],d=>_terapkanKonversiPT(d,p));
+  _setelahBayar();
+  if(!h.sudah&&h.dapur)autoMaster(h.dapur,[]);
+  return h;
+}
+function _terapkanKonversiPT(d,{op,invId,alasan,tgl,adaCB=false,cbPct=0,cbNominal=0,lihatBayar='',lihatTotal,label}){
+  const iv=(d.invv||[]).find(v=>v.id===invId);
+  if(!d.invd)d.invd=[];
+  if(iv&&(iv.payments||[]).some(p=>p.id===op))return{sudah:true,no:iv.no,id:iv.id,po_id:iv.po_id,hapusCount:0};
+  if(!iv)throw _tolak('invoice ini sudah dihapus atau diarsipkan pengguna lain.');
+  if(d.invd.some(x=>x.type==='passthrough'&&x.pt_inv_id===invId))throw _tolak(iv.no+' sudah punya invoice dapur pass-through.');
+  const bentrok=_ptSudahDitagihMarkup(invId,d.invd);
+  if(bentrok.length)throw _tolak('item dari '+iv.no+' sudah ditagihkan lewat '+[...new Set(bentrok.map(x=>x.invD))].join(', ')+'. Hapus baris itu dulu sebelum dikonversi.');
+  // Konversi menghapus pembayaran manual — jangan hapus yang belum dilihat pengguna
+  if(_kunciBayar(iv)!==lihatBayar||(lihatTotal!==undefined&&iv.total!==lihatTotal))
+    throw _tolak('pembayaran atau total '+iv.no+' berubah oleh pengguna lain. Tutup form ini dan periksa invoicenya dulu.');
   const hapusCount=(iv.payments||[]).length;
 
-  iv.payments=[{id:uid(),jumlah:iv.total,tgl,rek_id:'',catatan:`Pass-through: ${alasan}`}];
+  iv.payments=[{id:op,jumlah:iv.total,tgl,rek_id:'',catatan:`Pass-through: ${alasan}`}];
   iv.bayar_status='lunas';
   // Save cashback flag
   iv.is_pt_cashback=adaCB;
@@ -832,34 +955,22 @@ function _konversiPTApply(invVId,{alasan,tgl,adaCB=false,cbPct=0,cbNominal=0}){
   iv.pt_cashback_est=cbNominal||null;
   if(!iv.edits)iv.edits=[];
   iv.edits.push({tgl,total_lama:iv.total,total_baru:iv.total,catatan:`Pass-through — ${alasan}${adaCB?' · Ada cashback est '+cbPct+'%':''}${hapusCount?' ('+hapusCount+' pembayaran manual dihapus)':''}`});
-  setInvV(invVs);
 
-  // 2. Cek apakah sudah ada invD pass-through untuk invV ini — jangan double
-  const existingInvD=getInvD().find(d=>d.type==='passthrough'&&d.pt_inv_id===invVId);
-  if(!existingInvD){
-    // Buat invoice dapur pass-through otomatis
-    const po=getPOs().find(p=>p.id===iv.po_id);
-    const dapur=po?.dapur||'';
-    const noInvD=nextInvNo('d');
-    const invD={
-      id:uid(),no:noInvD,tgl,dapur,po_id:iv.po_id,
-      type:'passthrough',pt_inv_id:invVId,
-      items:[],total:iv.total,
-      jatuh:'',catatan:`Pass-through otomatis dari konversi ${iv.no}`,
-      terima_status:'lunas',// langsung lunas karena dapur sudah bayar ke vendor
-      payments:[{id:uid(),jumlah:iv.total,tgl,rek_id:'',catatan:`Pass-through: ${alasan}`}],
-      created:new Date().toISOString()
-    };
-    const invDs=getInvD();
-    if(invDs.some(d=>d.no===invD.no)){
-      const maxN=invDs.reduce((mx,d)=>{const m=(d.no||'').match(/INV-D-(\d+)/);return m?Math.max(mx,parseInt(m[1])):mx;},_cache.ctr_invd||0);
-      _cache.ctr_invd=maxN+1;
-      invD.no='INV-D-'+String(_cache.ctr_invd).padStart(3,'0');
-    }
-    invDs.push(invD);setInvD(invDs);
-    if(dapur)autoMaster(dapur,[]);
-  }
-  return{hapusCount};
+  // 2. Invoice dapur pass-through. Nomor dihitung dari isi server di transaksi ini;
+  // id tetap supaya syncMissingPTInvD di tab lain tidak membuat yang kedua.
+  const dapur=(d.po||[]).find(p=>p.id===iv.po_id)?.dapur||'';
+  d.ctr_invd=d.invd.reduce((mx,x)=>{const m=(x.no||'').match(/INV-D-(\d+)/);return m?Math.max(mx,parseInt(m[1])):mx;},d.ctr_invd||0)+1;
+  d.invd.push({
+    id:'PTD_'+iv.id,no:'INV-D-'+String(d.ctr_invd).padStart(3,'0'),tgl,dapur,po_id:iv.po_id,
+    type:'passthrough',pt_inv_id:invId,
+    items:[],total:iv.total,
+    jatuh:'',catatan:`Pass-through otomatis dari konversi ${iv.no}`,
+    terima_status:'lunas',// langsung lunas karena dapur sudah bayar ke vendor
+    payments:[{id:op+'_d',jumlah:iv.total,tgl,rek_id:'',catatan:`Pass-through: ${alasan}`}],
+    created:new Date().toISOString()
+  });
+  _logDraf(d,op,'konversi_pt',label||'Konversi pass-through','invv',invId,iv.no,alasan+(hapusCount?' · '+hapusCount+' bayar dihapus':''));
+  return{no:iv.no,id:iv.id,po_id:iv.po_id,hapusCount,dapur};
 }
 
 
@@ -1056,11 +1167,24 @@ function openBulkBayarInvV(){
   if(!sel.length){showToast('Belum ada invoice dipilih',true);return;}
   // Hanya invoice yang belum lunas & bukan pass-through yang bisa dibayar
   const payable=sel.filter(iv=>iv.bayar_status!=='lunas'&&!isPassthrough(iv.id));
-  const skipLunas=sel.filter(iv=>iv.bayar_status==='lunas').length;
-  const skipPT=sel.filter(iv=>iv.bayar_status!=='lunas'&&isPassthrough(iv.id)).length;
   if(!payable.length){showToast('Tidak ada invoice yang bisa dibayar (semua sudah lunas / pass-through)',true);return;}
   populateRek('bulk-bayar-invv-rek','bulk-bayar-invv-rek-empty');
   document.getElementById('bulk-bayar-invv-tgl').value=today();
+  // Percobaan bulk tidak perlu disimpan di browser seperti bayar satuan: bulk
+  // selalu melunasi sisa penuh, jadi begitu masuk, percobaan ulang dengan ID baru
+  // ditolak karena sisanya sudah tidak sama.
+  _bulkBayar={op:_opId(),ids:sel.map(iv=>iv.id),sisa:{},sibuk:false};
+  _isiBulkBayar();
+  _statusForm('bulk-bayar-invv-status','','');_tombolSimpan('bulk-bayar-invv-save',false,'Rekam bayar');
+  openModal('modal-bulk-bayar-invv');
+}
+let _bulkBayar=null;
+function _isiBulkBayar(){
+  const sel=getInvV().filter(iv=>_bulkBayar.ids.includes(iv.id));
+  const payable=sel.filter(iv=>iv.bayar_status!=='lunas'&&!isPassthrough(iv.id));
+  const skipLunas=sel.filter(iv=>iv.bayar_status==='lunas').length;
+  const skipPT=sel.length-payable.length-skipLunas;
+  _bulkBayar.sisa={};payable.forEach(iv=>{_bulkBayar.sisa[iv.id]=invVNet(iv).sisa;});
   let total=0;
   const rows=payable.map(iv=>{const n=invVNet(iv);total+=Math.max(0,n.sisa);return`<div class="pay-row"><span>${iv.no} · ${iv.vendor}</span><span class="num r">${fmtF(Math.max(0,n.sisa))}</span></div>`;}).join('');
   const skips=[];if(skipLunas)skips.push(skipLunas+' sudah lunas');if(skipPT)skips.push(skipPT+' pass-through');
@@ -1069,30 +1193,28 @@ function openBulkBayarInvV(){
     `<div style="max-height:180px;overflow-y:auto;padding:2px 0;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd)">${rows}</div>`+
     `<div class="pay-row" style="font-weight:600;margin-top:5px"><span>Total</span><span class="num r">${fmtF(total)}</span></div>`+
     (skips.length?`<div style="margin-top:6px;font-size:11px;color:var(--t3)">${skips.join(' · ')} dilewati.</div>`:'');
-  document.getElementById('bulk-bayar-invv-save').dataset.ids=payable.map(iv=>iv.id).join(',');
-  openModal('modal-bulk-bayar-invv');
 }
-function saveBulkBayarInvV(){
+async function saveBulkBayarInvV(){
+  const akt=_bulkBayar;if(!akt||akt.sibuk)return;
   const rekId=document.getElementById('bulk-bayar-invv-rek').value;
   if(!rekId){showToast('Pilih rekening!',true);return;}
-  const tgl=document.getElementById('bulk-bayar-invv-tgl').value||today();
-  const ids=(document.getElementById('bulk-bayar-invv-save').dataset.ids||'').split(',').filter(Boolean);
-  const invs=getInvV();let n=0,sum=0;
-  ids.forEach(id=>{
-    const inv=invs.find(v=>v.id===id);if(!inv)return;
-    if(inv.bayar_status==='lunas'||isPassthrough(inv.id))return;
-    const net=invVNet(inv);const sisa=Math.max(0,net.sisa);if(sisa<=0){inv.bayar_status='lunas';return;}
-    if(!inv.payments)inv.payments=[];
-    inv.payments.push({id:uid(),jumlah:sisa,tgl,rek_id:rekId,catatan:'Bulk rekam bayar'});
-    const paid=inv.payments.reduce((s,p)=>s+p.jumlah,0);
-    const retur=(inv.returs||[]).reduce((s,r)=>s+r.val,0);
-    if(paid>=Math.max(0,inv.total-retur))inv.bayar_status='lunas';
-    n++;sum+=sisa;
-  });
-  addLog('bayar_invv','Bulk bayar vendor','invv','','',n+' invoice · '+fmtF(sum));
-  setInvV(invs);closeModal('modal-bulk-bayar-invv');
-  showToast(n+' invoice dicatat lunas ('+fmtF(sum)+')');
-  toggleInvVSelMode();
+  if(!Object.keys(akt.sisa).length){_statusForm('bulk-bayar-invv-status','Tidak ada lagi invoice yang perlu dibayar.','info');return;}
+  const p={op:akt.op,rekId,tgl:document.getElementById('bulk-bayar-invv-tgl').value||today(),sisa:{...akt.sisa}};
+  akt.sibuk=true;_tombolSimpan('bulk-bayar-invv-save',true);_statusForm('bulk-bayar-invv-status','Menyimpan pembayaran ke server...','proses');
+  try{
+    const h=await _batasWaktu(_tulisServer(['invv','invd','rek','log'],d=>_terapkanBulkBayar(d,p)));
+    _setelahBayar();
+    if(_bulkBayar===akt){closeModal('modal-bulk-bayar-invv');_bulkBayar=null;}
+    showToast(h.sudah?'Pembayaran ini ternyata sudah tersimpan — tidak dicatat ulang.':h.n+' invoice dicatat lunas ('+fmtF(h.sum)+')');
+    if(_invvSelMode)toggleInvVSelMode();else renderInvV();
+  }catch(e){
+    console.error('[SIMS] bulk bayar vendor:',e);
+    akt.sibuk=false;
+    if(_bulkBayar!==akt){showToast(_pesanGagal(e),true);return;}
+    if(e.tolak)_isiBulkBayar();
+    _tombolSimpan('bulk-bayar-invv-save',false,e.tolak?'Rekam bayar':'Coba simpan lagi');
+    _statusForm('bulk-bayar-invv-status',_pesanGagal(e),'gagal');
+  }
 }
 
 // ----- Bulk update status kirim -----
@@ -1137,16 +1259,32 @@ function saveBulkKirimInvV(){
   showToast(nItem+' item diperbarui ke "'+stat+'"');
   toggleInvVSelMode();
 }
-function delInvV(id){
-  const _chkInvV=getInvV().find(v=>v.id===id);
+async function delInvV(id){
+  const _chkInvV=getInvV().find(v=>v.id===id);if(!_chkInvV)return;
+  const op=_opId(),lihatBayar=_kunciBayar(_chkInvV);
   if(_chkInvV?.bayar_status==='lunas'&&!confirm(`Invoice ${_chkInvV.no} sudah LUNAS.\nMenghapus invoice lunas dapat menyebabkan inkonsistensi cashflow.\n\nYakin tetap hapus?`))return;
   if(!confirm('Hapus invoice vendor? Harga vendor pada item PO terkait akan direset (kecuali jika masih dicakup invoice lain).'))return;
-  const inv=getInvV().find(v=>v.id===id);
-  if(inv){
-    const pos=getPOs();const po=pos.find(p=>p.id===inv.po_id);
+  showToast('Menghapus invoice...');
+  try{
+    await _batasWaktu(_tulisServer(['po','invv','invd','log'],d=>_terapkanHapusInvV(d,{op,id,lihatBayar})));
+    _setBayarTunda(id,null);_setelahBayar();
+    segarkanHalamanAktif();
+    showToast('Invoice dihapus — harga vendor direset');
+  }catch(e){
+    console.error('[SIMS] hapus invoice vendor:',e);
+    segarkanHalamanAktif();
+    showToast(e.tolak?'Tidak dihapus: '+e.message:'Penghapusan belum terkonfirmasi ('+e.message+') — periksa daftar lalu ulangi bila invoice masih ada.',true);
+  }
+}
+function _terapkanHapusInvV(d,{op,id,lihatBayar}){
+  const inv=(d.invv||[]).find(v=>v.id===id);
+  if(!inv)throw _tolak('invoice ini sudah dihapus atau diarsipkan.');
+  if(_kunciBayar(inv)!==lihatBayar)throw _tolak('pembayaran '+inv.no+' berubah oleh pengguna lain. Periksa invoicenya dulu.');
+  {
+    const po=(d.po||[]).find(p=>p.id===inv.po_id);
     if(po){
       // Only reset item if no other invV for this PO covers the same item
-      const remainingInvV=getInvV().filter(v=>v.id!==id&&v.po_id===inv.po_id);
+      const remainingInvV=d.invv.filter(v=>v.id!==id&&v.po_id===inv.po_id);
       (inv.items||[]).forEach(i=>{
         const poItem=(typeof i.idx==='number'&&po.items[i.idx]?.nama===i.nama)
           ?po.items[i.idx]
@@ -1165,16 +1303,12 @@ function delInvV(id){
           if(poItem.satuan_konv)delete poItem.satuan_konv;
         }
       });
-      setPOs(pos);
     }
   }
-  const _delInvVNo=inv?.no||id;const _delInvVVendor=inv?.vendor||'';
-  addLog('hapus_invv','Hapus invoice vendor','invv',id,_delInvVNo,_delInvVVendor+(inv?.total?' · '+fmtF(inv.total):''));
-  setInvV(getInvV().filter(v=>v.id!==id));
-  const _ptInvD=getInvD().find(d=>d.type==='passthrough'&&d.pt_inv_id===id);
-  if(_ptInvD)setInvD(getInvD().filter(d=>d.id!==_ptInvD.id));
-  segarkanHalamanAktif();
-  showToast('Invoice dihapus — harga vendor direset');
+  const dibayar=(inv.payments||[]).reduce((s,p)=>s+p.jumlah,0);
+  _logDraf(d,op,'hapus_invv','Hapus invoice vendor','invv',id,inv.no||id,(inv.vendor||'')+(inv.total?' · '+fmtF(inv.total):'')+(dibayar?' · pembayaran '+fmtF(dibayar)+' ikut terhapus':''));
+  d.invv=d.invv.filter(v=>v.id!==id);
+  d.invd=(d.invd||[]).filter(x=>!(x.type==='passthrough'&&x.pt_inv_id===id));
 }
 
 

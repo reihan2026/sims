@@ -230,14 +230,11 @@ async function pindahKonsumsiArsip(){
   if(!lama.length){showToast('Tidak ada konsumsi arsip yang perlu dipindah');return;}
   const kb=konsumsiArsipLamaKB();
   if(!confirm('Pindahkan data konsumsi '+lama.length+' periode arsip (±'+kb+' KB) ke dokumen terpisah?\n\nLaporan tidak berubah; data konsumsi arsip baru dimuat saat halaman Konsumsi dibuka.'))return;
-  const simpan=_cache.arsip_ringkas;
   try{
     await flushNow();
-    const baru={...getArsipRingkas()};
+    const baru={};
     for(const [p,r] of lama)baru[p]=await _simpanKonsPeriode(p,r);
-    _cache.arsip_ringkas=baru;
-    _ignoreNextSnapshot=true;
-    await db.collection('sims').doc('data').set({arsip_ringkas:stripUndefined(baru)},{mergeFields:['arsip_ringkas']});
+    await _tulisServer(['arsip_ringkas'],d=>{lama.forEach(([p])=>{if(d.arsip_ringkas[p])d.arsip_ringkas[p]=baru[p];});});
     const cek=((await db.collection('sims').doc('data').get()).data()||{}).arsip_ringkas||{};
     if(lama.some(([p])=>!cek[p]||cek[p].konsumsi||cek[p].kons_ver!==baru[p].kons_ver))throw new Error('Verifikasi dokumen utama gagal.');
     addLog('pindah_kons_arsip','Pindahkan konsumsi arsip','sistem','','',lama.map(([p])=>p).join(', ')+' · ±'+kb+' KB');
@@ -246,7 +243,6 @@ async function pindahKonsumsiArsip(){
     renderArsipPeriode();
   }catch(e){
     console.error('Pindah konsumsi arsip gagal:',e);
-    _cache.arsip_ringkas=simpan;
     showToast('Gagal memindahkan: '+e.message,true);
   }
 }
@@ -270,16 +266,12 @@ async function rapikanArsip(kering){
     }
   }
   if(kering||(!buang.length&&!tambahIdx.length))return hasil;
-  const ringkas={...R};buang.forEach(p=>delete ringkas[p]);
-  const idx=[...I.filter(a=>!buang.includes(a.periode)),...tambahIdx];
-  const simpan={arsip_ringkas:_cache.arsip_ringkas,arsip_idx:_cache.arsip_idx};
-  try{
-    _cache.arsip_ringkas=ringkas;_cache.arsip_idx=idx;
-    _ignoreNextSnapshot=true;
-    await db.collection('sims').doc('data').set({arsip_ringkas:stripUndefined(ringkas),arsip_idx:stripUndefined(idx)},{mergeFields:['arsip_ringkas','arsip_idx']});
-    const c=(await db.collection('sims').doc('data').get()).data()||{};
-    if(buang.some(p=>(c.arsip_ringkas||{})[p])||tambahIdx.some(t=>!(c.arsip_idx||[]).some(a=>a.periode===t.periode)))throw new Error('Verifikasi gagal');
-  }catch(e){Object.assign(_cache,simpan);throw e;}
+  await _tulisServer(['arsip_ringkas','arsip_idx'],d=>{
+    buang.forEach(p=>delete d.arsip_ringkas[p]);
+    d.arsip_idx=[...d.arsip_idx.filter(a=>!buang.includes(a.periode)&&!tambahIdx.some(t=>t.periode===a.periode)),...tambahIdx];
+  });
+  const c=(await db.collection('sims').doc('data').get()).data()||{};
+  if(buang.some(p=>(c.arsip_ringkas||{})[p])||tambahIdx.some(t=>!(c.arsip_idx||[]).some(a=>a.periode===t.periode)))throw new Error('Verifikasi gagal');
   buang.forEach(p=>{delete _akons[p];_akonsRef(p).delete().catch(()=>{});});
   _rc.invalidate();
   addLog('rapikan_arsip','Rapikan indeks arsip','sistem','','',hasil.map(h=>h[0]+': '+h[1]).join(' · '));
@@ -649,7 +641,6 @@ async function kembalikanDariArsip(periode,poId){
   if(umur>1&&!confirm('Backup terakhir '+(last?Math.round(umur)+' hari lalu':'belum pernah')+'.\n\nSangat disarankan backup dulu sebelum memindahkan data finansial.\n\nTetap lanjut tanpa backup baru?'))return;
   const btn=document.getElementById('kembali-btn');
   if(btn){btn.disabled=true;btn.textContent='Mengembalikan...';}
-  const simpan={po:_cache.po,invv:_cache.invv,invd:_cache.invd,arsip_ringkas:_cache.arsip_ringkas,arsip_idx:_cache.arsip_idx};
   let langkah1=false;
   try{
     await flushNow(); // perubahan lain yang tertunda jangan ikut tercampur
@@ -660,31 +651,27 @@ async function kembalikanDariArsip(periode,poId){
     const sisa={po:(d.po||[]).filter(p=>p.id!==poId),invv:(d.invv||[]).filter(v=>v.po_id!==poId),invd:(d.invd||[]).filter(x=>x.po_id!==poId)};
 
     // Ringkasan & indeks periode tanpa PO ini
-    const ringkas={...getArsipRingkas()};
-    let idx=getArsipIdx().filter(a=>a.periode!==periode);
+    let ringkasBaru=null,idxBaru=null;
     if(sisa.po.length){
-      ringkas[periode]=await _simpanKonsPeriode(periode,buildRingkasan(sisa.po,sisa.invv,sisa.invd));
+      ringkasBaru=await _simpanKonsPeriode(periode,buildRingkasan(sisa.po,sisa.invv,sisa.invd));
       const lama=getArsipIdx().find(a=>a.periode===periode)||{};
-      idx=[...idx,{...lama,periode,po_cnt:sisa.po.length,invv_cnt:sisa.invv.length,invd_cnt:sisa.invd.length,kb:_arsipKB({...sisa,periode})}];
-    }else delete ringkas[periode];
+      idxBaru={...lama,periode,po_cnt:sisa.po.length,invv_cnt:sisa.invv.length,invd_cnt:sisa.invd.length,kb:_arsipKB({...sisa,periode})};
+    }
+    const kbBaru=_docSizeKB()+_arsipKB({po:[po],invv:ivs,invd:ids});
 
     // Langkah 1 — dokumen utama (dilewati kalau PO sudah ada di data hidup)
-    if(!getPOs().some(p=>p.id===poId)){
-      const vAda=new Set(getInvV().map(v=>v.id)),dAda=new Set(getInvD().map(x=>x.id));
-      if(ivs.some(v=>vAda.has(v.id))||ids.some(x=>dAda.has(x.id)))throw new Error('Sebagian invoice PO ini sudah ada di data aktif — hentikan dan hubungi developer.');
-      if(getPOs().some(p=>p.no===po.no))throw new Error('Nomor '+po.no+' sudah dipakai PO aktif lain.');
-      const kb=_docSizeKB()+_arsipKB({po:[po],invv:ivs,invd:ids});
-      if(kb>KEMBALI_MAKS_KB)throw new Error('Dokumen utama akan menjadi '+kb+' KB (batas aman '+KEMBALI_MAKS_KB+' KB).');
-      const poBaru={...po,tahan_arsip:{tgl:today(),by:getUserProfile().nama||'',dari:periode}};
-      _cache.po=[...getPOs(),poBaru];
-      _cache.invv=[...getInvV(),...ivs];
-      _cache.invd=[...getInvD(),...ids];
-    }
-    _cache.arsip_ringkas=ringkas;_cache.arsip_idx=idx;
-    const payload={};
-    ['po','invv','invd','arsip_ringkas','arsip_idx'].forEach(k=>{payload[k]=stripUndefined(_cache[k]);});
-    _ignoreNextSnapshot=true;
-    await db.collection('sims').doc('data').set(payload,{mergeFields:Object.keys(payload)}); // lihat _flushSave
+    await _tulisServer(['po','invv','invd','arsip_ringkas','arsip_idx'],m=>{
+      if(!m.po.some(p=>p.id===poId)){
+        const vAda=new Set(m.invv.map(v=>v.id)),dAda=new Set(m.invd.map(x=>x.id));
+        if(ivs.some(v=>vAda.has(v.id))||ids.some(x=>dAda.has(x.id)))throw _tolak('Sebagian invoice PO ini sudah ada di data aktif — hentikan dan hubungi developer.');
+        if(m.po.some(p=>p.no===po.no))throw _tolak('Nomor '+po.no+' sudah dipakai PO aktif lain.');
+        if(kbBaru>KEMBALI_MAKS_KB)throw _tolak('Dokumen utama akan menjadi '+kbBaru+' KB (batas aman '+KEMBALI_MAKS_KB+' KB).');
+        m.po.push({...po,tahan_arsip:{tgl:today(),by:getUserProfile().nama||'',dari:periode}});
+        m.invv.push(...ivs);m.invd.push(...ids);
+      }
+      if(ringkasBaru)m.arsip_ringkas[periode]=ringkasBaru;else delete m.arsip_ringkas[periode];
+      m.arsip_idx=[...m.arsip_idx.filter(a=>a.periode!==periode),...(idxBaru?[idxBaru]:[])];
+    });
     const cek=(await db.collection('sims').doc('data').get()).data()||{};
     const vS=new Set((cek.invv||[]).map(v=>v.id)),dS=new Set((cek.invd||[]).map(x=>x.id));
     if(!(cek.po||[]).some(p=>p.id===poId)||!ivs.every(v=>vS.has(v.id))||!ids.every(x=>dS.has(x.id)))
@@ -711,7 +698,6 @@ async function kembalikanDariArsip(periode,poId){
     showDetail(poId);
   }catch(e){
     console.error('Kembalikan arsip gagal:',e);
-    if(!langkah1)Object.assign(_cache,simpan);
     _rc.invalidate();_lookupCache.clear();
     showToast('Gagal mengembalikan: '+e.message+(langkah1?' — PO sudah aktif; klik Kembalikan lagi untuk menyelesaikan.':''),true);
     if(btn){btn.disabled=false;btn.textContent='↩ Kembalikan sekarang';}

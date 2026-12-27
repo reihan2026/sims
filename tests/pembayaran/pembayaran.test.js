@@ -1,0 +1,218 @@
+// Jalankan: node --test tests/pembayaran/pembayaran.test.js   (tanpa dependensi)
+const test=require('node:test'),assert=require('node:assert/strict');
+const TIRUAN=require('./tiruan-db.js'),klien=require('./klien.js'),FX=require('./fixture.js');
+const {gabung3}=require('../../js/gabung.js');
+const {tunggu}=klien;
+
+const siap=async(ubah)=>{const d=FX.data();if(ubah)ubah(d);const db=TIRUAN.buat({'sims/data':d});
+  return{db,a:await klien(db,'ani'),b:await klien(db,'budi')};};
+const server=db=>db.isi('sims/data');
+const inv=(db,id)=>server(db).invv.find(v=>v.id===id);
+const logBayar=db=>server(db).log.filter(l=>l.action==='bayar_invv');
+const total=iv=>iv.payments.reduce((s,p)=>s+p.jumlah,0);
+const rupiah=n=>'Rp '+n.toLocaleString('id-ID');
+
+// Halaman Cashflow & Rekening asli, dirender dari _cache klien
+function cocokHalaman(k,{utang,bayar}){
+  k.js('_rc.invalidate();renderCashflow();renderRekening();');
+  const met=k.el['cf-met'].innerHTML;
+  const angka=l=>met.split(l+'</div>')[1].match(/class="mv num[^>]*>([^<]*)</)[1];
+  assert.equal(angka('Utang vendor'),k.js('fmt('+utang+')'),'utang vendor');
+  assert.equal(angka('Sudah bayar'),k.js('fmt('+bayar+')'),'cashflow keluar');
+  assert.ok(k.el['rek-tbody'].innerHTML.includes('<td class="num a">'+rupiah(bayar)+'</td>'),'pemakaian rekening');
+}
+
+test('dua pengguna membayar invoice berbeda bersamaan: keduanya tersimpan',async()=>{
+  const{db,a,b}=await siap();
+  a.bukaBayar('V1');b.bukaBayar('V2');
+  await Promise.all([a.bayar(),b.bayar()]);
+  assert.ok(db.percobaan>2,'transaksi benar-benar bertabrakan lalu diulang');
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(total(inv(db,'V2')),250000);
+  assert.equal(inv(db,'V1').bayar_status,'lunas');assert.equal(inv(db,'V2').bayar_status,'lunas');
+  assert.deepEqual(logBayar(db).map(l=>l.email).sort(),['ani@example.test','budi@example.test']);
+  await tunggu();
+  [a,b].forEach(k=>{assert.deepEqual(k.cache('invv'),server(db).invv);cocokHalaman(k,{utang:70000,bayar:350000});});
+});
+
+test('invoice sama, dua cicilan yang muat: keduanya tercatat dan lunas',async()=>{
+  const{db,a,b}=await siap();
+  a.bukaBayar('V1',{'bayar-invv-jml':'40000'});b.bukaBayar('V1',{'bayar-invv-jml':'60000'});
+  await Promise.all([a.bayar(),b.bayar()]);
+  assert.equal(inv(db,'V1').payments.length,2);assert.equal(total(inv(db,'V1')),100000);
+  assert.equal(inv(db,'V1').bayar_status,'lunas');assert.equal(logBayar(db).length,2);
+  await tunggu();cocokHalaman(a,{utang:320000,bayar:100000});
+});
+
+test('invoice sama, dua pelunasan penuh: satu masuk, satu ditahan dengan isian utuh',async()=>{
+  const{db,a,b}=await siap();
+  a.bukaBayar('V1',{'bayar-invv-cat':'dari ani'});b.bukaBayar('V1',{'bayar-invv-cat':'dari budi'});
+  await Promise.all([a.bayar(),b.bayar()]);
+  assert.equal(inv(db,'V1').payments.length,1);assert.equal(logBayar(db).length,1);
+  const kalah=[a,b].find(k=>k.el['bayar-invv-status'].style.display==='block'&&/Tidak disimpan/.test(k.el['bayar-invv-status'].textContent));
+  assert.ok(kalah,'pesan penolakan tampil di form');
+  assert.equal(String(kalah.el['bayar-invv-jml'].value),'100000');
+  assert.match(kalah.el['bayar-invv-cat'].value,/^dari /);
+  assert.ok(kalah.el['modal-bayar-invv'].classList.contains('open'));
+  assert.equal(kalah.el['bayar-invv-save'].disabled,false);
+  assert.match(kalah.el['bayar-invv-info'].innerHTML,/Sisa: <span class="num r">Rp 0</);
+});
+
+test('jawaban hilang sesudah commit: retry dikenali, tidak ganda',async()=>{
+  const{db,a}=await siap();
+  a.bukaBayar('V1',{'bayar-invv-jml':'40000','bayar-invv-cat':'cicilan'});
+  db.gagal='sesudah';db.sisa=1;
+  await a.bayar();
+  assert.equal(inv(db,'V1').payments.length,1,'commit pertama sudah masuk');
+  assert.match(a.el['bayar-invv-status'].textContent,/Belum terkonfirmasi/);
+  assert.equal(a.el['bayar-invv-jml'].value,'40000');assert.equal(a.el['bayar-invv-cat'].value,'cicilan');
+  await a.bayar();
+  assert.equal(inv(db,'V1').payments.length,1);assert.equal(logBayar(db).length,1);
+  assert.equal(inv(db,'V1').payments[0].id,logBayar(db)[0].id,'audit menunjuk pembayaran yang sama');
+  assert.equal(a.el['modal-bayar-invv'].classList.contains('open'),false);
+  await tunggu();cocokHalaman(a,{utang:380000,bayar:40000});
+});
+
+test('retry setelah halaman dimuat ulang tetap memakai ID operasi yang sama',async()=>{
+  const{db,a}=await siap();
+  a.bukaBayar('V1',{'bayar-invv-jml':'40000'});
+  db.gagal='sebelum';db.sisa=1;await a.bayar();
+  assert.equal(inv(db,'V1').payments.length,0);
+  const op=JSON.parse(a.ls.get('sims_bayar_tunda')).V1.op;
+  const a2=await klien(db,'ani',a.ls);
+  a2.js("openBayarInvV('V1')");
+  assert.equal(String(a2.el['bayar-invv-jml'].value),'40000');
+  assert.match(a2.el['bayar-invv-status'].textContent,/dipulihkan/);
+  await a2.bayar();
+  assert.deepEqual(inv(db,'V1').payments.map(p=>p.id),[op]);
+  assert.equal(JSON.parse(a2.ls.get('sims_bayar_tunda')).V1,undefined);
+});
+
+test('klik ganda hanya menghasilkan satu pembayaran',async()=>{
+  const{db,a}=await siap();a.bukaBayar('V1');
+  await Promise.all([a.bayar(),a.bayar()]);
+  assert.equal(inv(db,'V1').payments.length,1);assert.equal(logBayar(db).length,1);
+});
+
+test('saveData dari cache basi tidak menghapus pembayaran pengguna lain',async()=>{
+  const{db,a,b}=await siap();
+  // Budi mengedit invoice lain & invoice yang sama; cache-nya belum tahu pembayaran Ani
+  b.js("getInvV().find(v=>v.id==='V2').catatan='ubah budi';getInvV().find(v=>v.id==='V1').jatuh='2026-12-31';");
+  a.bukaBayar('V1');
+  const bayar=a.bayar();
+  b.js("addLog('edit_invv','Edit','invv','V2','INV-V-002','');setInvV(getInvV());");
+  await Promise.all([bayar,b.js('flushNow()')]);
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(inv(db,'V1').jatuh,'2026-12-31');
+  assert.equal(inv(db,'V2').catatan,'ubah budi');assert.equal(server(db).log.length,2);
+});
+
+test('snapshot saat cache kotor digabung, bukan diabaikan atau menimpa',async()=>{
+  const{db,a,b}=await siap();
+  b.js("getInvV().find(v=>v.id==='V2').catatan='belum tersimpan';_dirty.add('invv');");
+  a.bukaBayar('V1');await a.bayar();await tunggu();
+  const v=b.cache('invv');
+  assert.equal(total(v.find(x=>x.id==='V1')),100000);assert.equal(v.find(x=>x.id==='V2').catatan,'belum tersimpan');
+  await b.js('flushNow()');
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(inv(db,'V2').catatan,'belum tersimpan');
+});
+
+test('snapshot yang lebih tua dari hasil simpan sendiri diabaikan',async()=>{
+  const{db,a}=await siap();const lama=server(db);
+  a.bukaBayar('V1');await a.bayar();
+  a.js('var _lama='+JSON.stringify(lama));
+  assert.equal(a.js('_terapkanServer(_lama)'),null);
+  assert.equal(total(a.cache('invv').find(x=>x.id==='V1')),100000);
+});
+
+test('revisi naik bersamaan dengan pelunasan: status dihitung ulang jadi belum',()=>{
+  const d=[{id:'V1',total:100,bayar_status:'belum',items:[{nama:'x',qty:1,harga_vendor:100}],payments:[]}];
+  const revisi=[{...d[0],total:120,items:[{nama:'x',qty:1,harga_vendor:120}]}];
+  const bayar=[{...d[0],bayar_status:'lunas',payments:[{id:'P',jumlah:100}]}];
+  [gabung3(d,revisi,bayar,'invv',[]),gabung3(d,bayar,revisi,'invv',[])].forEach(([v])=>{
+    assert.equal(v.total,120);assert.equal(v.payments.length,1);assert.equal(v.bayar_status,'belum');});
+});
+
+test('pembayaran data lama tanpa id tidak hilang saat digabung',()=>{
+  const p={jumlah:10,tgl:'2026-01-01'},d=[{id:'V1',total:100,payments:[p]}];
+  const [v]=gabung3(d,[{id:'V1',total:100,payments:[p,{id:'A',jumlah:20}]}],[{id:'V1',total:100,payments:[p,{id:'B',jumlah:30}]}],'invv',[]);
+  assert.equal(v.payments.reduce((s,x)=>s+x.jumlah,0),60);assert.equal(v.payments.length,3);
+});
+
+test('hapus invoice ditolak kalau pembayaran baru masuk dari pengguna lain',async()=>{
+  const{db,a,b}=await siap();
+  a.bukaBayar('V1');
+  const hapus=b.js("_tulisServer(['po','invv','invd','log'],d=>_terapkanHapusInvV(d,{op:'H1',id:'V1',lihatBayar:''}))");
+  // Urutan pemenang tidak ditentukan; yang tidak boleh: pembayaran hilang tanpa jejak
+  const [h]=await Promise.allSettled([hapus,a.bayar()]);
+  if(h.status==='rejected'){assert.equal(total(inv(db,'V1')),100000);assert.equal(logBayar(db).length,1);}
+  else{assert.equal(inv(db,'V1'),undefined);assert.equal(logBayar(db).length,0);assert.match(a.el['bayar-invv-status'].textContent,/dihapus/);}
+  // Kasus pasti: pembayaran sudah masuk, penghapus masih melihat daftar lama
+  a.bukaBayar('V2');await a.bayar();
+  await assert.rejects(b.js("_tulisServer(['po','invv','invd','log'],d=>_terapkanHapusInvV(d,{op:'H2',id:'V2',lihatBayar:''}))"),/berubah/);
+  assert.equal(total(inv(db,'V2')),250000);
+});
+
+test('hapus invoice pass-through ikut menghapus invoice dapurnya dan tercatat',async()=>{
+  const{db,a}=await siap();
+  await a.js("_konversiPTSimpan({op:'K1',invId:'V1',alasan:'uji',tgl:'2026-12-10'})");
+  assert.equal(server(db).invd.length,1);
+  await a.js("delInvV('V1')");
+  assert.equal(inv(db,'V1'),undefined);assert.equal(server(db).invd.length,0);
+  assert.equal(server(db).log.filter(l=>l.action==='hapus_invv').length,1);
+});
+
+test('bulk bayar: atomik, retry sesudah commit tidak ganda',async()=>{
+  const{db,a}=await siap();
+  a.js("['V1','V2'].forEach(id=>_invvSel.add(id));openBulkBayarInvV();renderInvV=function(){};");
+  a.el['bulk-bayar-invv-rek'].value='R1';a.el['bulk-bayar-invv-tgl'].value='2026-12-10';
+  db.gagal='sesudah';db.sisa=1;
+  await a.js('saveBulkBayarInvV()');
+  assert.match(a.el['bulk-bayar-invv-status'].textContent,/Belum terkonfirmasi/);
+  await a.js('saveBulkBayarInvV()');
+  assert.equal(inv(db,'V1').payments.length,1);assert.equal(inv(db,'V2').payments.length,1);
+  assert.equal(logBayar(db).length,1);
+  await tunggu();cocokHalaman(a,{utang:70000,bayar:350000});
+});
+
+test('bulk bayar ditahan seluruhnya kalau salah satu invoice sudah dibayar orang lain',async()=>{
+  const{db,a,b}=await siap();
+  b.js("['V1','V2'].forEach(id=>_invvSel.add(id));openBulkBayarInvV();");
+  b.el['bulk-bayar-invv-rek'].value='R1';
+  a.bukaBayar('V1');await a.bayar();
+  // Kembalikan pandangan form Budi ke keadaan sebelum snapshot
+  b.js("_bulkBayar.sisa={V1:100000,V2:250000}");
+  await b.js('saveBulkBayarInvV()');
+  assert.equal(inv(db,'V1').payments.length,1);assert.equal(inv(db,'V2').payments.length,0);
+  assert.match(b.el['bulk-bayar-invv-status'].textContent,/INV-V-001 berubah/);
+  assert.deepEqual(Object.keys(b.js('_bulkBayar.sisa')),['V2']);
+});
+
+const BARIS="{row:7,ket:'Beras',nama:'Penerima Uji',kategori:'Bahan',nominal:100000}";
+test('Kopra: baris yang sama dari dua tab / diulang hanya tercatat sekali',async()=>{
+  const{db,a,b}=await siap();
+  const c=`_kCatatSatu(${BARIS},{kind:'invv',id:'V1',no:'INV-V-001',po_id:'PO1',state:'siap'},'2026-12-10','B1')`;
+  db.gagal='sesudah';db.sisa=1;
+  await assert.rejects(a.js(c));
+  const hasil=await Promise.all([a.js(c),b.js(c)]);
+  hasil.forEach(h=>assert.equal(h.hasil,'dicatat'));
+  const s=server(db);
+  assert.equal(inv(db,'V1').payments.length,1);assert.equal(inv(db,'V1').bayar_status,'lunas');
+  assert.equal(s.invd.length,1);assert.equal(s.invd[0].pt_inv_id,'V1');assert.equal(s.invd[0].no,'INV-D-001');
+  assert.equal(s.log.filter(l=>l.action==='konversi_pt').length,1);
+});
+
+test('Kopra menolak invoice yang sudah dibayar manual',async()=>{
+  const{db,a,b}=await siap();
+  a.bukaBayar('V1');await a.bayar();
+  await assert.rejects(b.js(`_kCatatSatu(${BARIS},{kind:'invv',id:'V1',no:'INV-V-001',po_id:'PO1',state:'siap'},'2026-12-10','B1')`),/berubah/);
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(server(db).invd.length,0);
+});
+
+test('sinkron pass-through dari dua tab: satu pelunasan, hanya sebesar sisa',async()=>{
+  const{db,a,b}=await siap(d=>{
+    d.invv[0].payments=[{id:'lama',jumlah:60000,tgl:'2026-12-02',rek_id:''}];
+    d.invd=[{id:'D1',no:'INV-D-001',tgl:'2026-12-02',dapur:'Dapur Uji',po_id:'PO1',type:'passthrough',pt_inv_id:'V1',items:[],total:100000,terima_status:'lunas',payments:[{id:'x',jumlah:100000,tgl:'2026-12-02',rek_id:''}]}];
+  });
+  a.js('syncPassthroughInvV()');b.js('syncPassthroughInvV()');
+  await Promise.all([a.js('flushNow()'),b.js('flushNow()')]);
+  assert.equal(inv(db,'V1').payments.length,2);assert.equal(total(inv(db,'V1')),100000);
+});

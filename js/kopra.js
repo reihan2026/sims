@@ -941,24 +941,34 @@ function _kHtmlRekon(){
 // Catat satu baris transfer ke kandidat c (state siap/beda) — mengubah data SIMS
 // dan addLog. Dipakai "Catat semua", tombol Catat di daftar menunggu, dan tawaran
 // saat invoice disimpan. Kembalikan entri hasil untuk batch.rekon.hasil.
-function _kCatatSatu(r,c,tgl){
+// ID operasi diturunkan dari batch + baris: satu baris transfer hanya bisa tercatat
+// sekali, walau diulang setelah koneksi putus atau dijalankan dari dua tab.
+// Melempar error kalau ditolak / belum terkonfirmasi.
+async function _kCatatSatu(r,c,tgl,batchId){
   const base={row:r.row,ket:r.ket,nama:r.nama,kategori:r.kategori,nominal:r.nominal};
   const catatan=`Sheet baris ${r.row} — ${r.ket} — ${_kFmtNum(r.nominal)}`;
-  if(c.kind==='invd'){
-    const invDs=getInvD();const d=invDs.find(x=>x.id===c.id);
-    if(!d)return Object.assign(base,{cara:'terima',hasil:'menunggu',catatan:'invoice tidak ditemukan'});
-    if(!d.payments)d.payments=[];
-    d.payments.push({id:uid(),jumlah:r.nominal,tgl,rek_id:c.rek.id,catatan});
-    if(d.payments.reduce((s2,p)=>s2+p.jumlah,0)>=d.total)d.terima_status='lunas';
-    setInvD(invDs);
-    addLog('terima_invd','Terima dari dapur (Kopra)','invd',d.id,d.no,fmtF(r.nominal)+' ke '+c.rek.nama+' · sheet baris '+r.row+(c.state==='beda'?' · nominal invoice '+fmtF(d.total):''));
-    return Object.assign(base,{inv:d.no,inv_id:d.id,po_id:d.po_id,cara:'terima',hasil:'dicatat'});
-  }
-  const iv=getInvV().find(x=>x.id===c.id);
-  const cat=catatan+(c.state==='beda'&&iv?' (nominal invoice '+_kFmtNum(iv.total)+')':'');
-  _konversiPTApply(c.id,{alasan:cat,tgl});
-  addLog('konversi_pt','Konversi pass-through (Kopra)','invv',c.id,c.no,cat);
-  return Object.assign(base,{inv:c.no,inv_id:c.id,po_id:c.po_id,cara:'pt',hasil:'dicatat'});
+  const op='KP_'+batchId+'_'+r.row;
+  const iv=c.kind==='invd'?null:getInvV().find(x=>x.id===c.id);
+  const p={op,invId:c.id,tgl,alasan:catatan+(c.state==='beda'&&iv?' (nominal invoice '+_kFmtNum(iv.total)+')':''),
+    lihatTotal:iv?iv.total:undefined,label:'Konversi pass-through (Kopra)'};
+  const h=await _batasWaktu(_tulisServer(['po','invv','invd','rek','ctr_invd','log'],d=>_kTerapkan(d,r,c,p,catatan)));
+  _setelahBayar();
+  if(h.dapur)autoMaster(h.dapur,[]);
+  return Object.assign(base,{inv:h.no,inv_id:h.id,po_id:h.po_id,cara:h.cara,hasil:'dicatat'});
+}
+function _kTerapkan(d,r,c,p,catatan){
+  const punya=x=>(x.payments||[]).some(y=>y.id===p.op);
+  const v=(d.invv||[]).find(punya),t=(d.invd||[]).find(punya);
+  if(v||t){const x=v||t;return{sudah:true,no:x.no,id:x.id,po_id:x.po_id,cara:v?'pt':'terima'};}
+  if(c.kind!=='invd')return Object.assign(_terapkanKonversiPT(d,p),{cara:'pt'});
+  const x=(d.invd||[]).find(y=>y.id===c.id);
+  if(!x)throw _tolak('invoice tidak ditemukan');
+  if((x.payments||[]).length||x.terima_status==='lunas')throw _tolak(x.no+' sudah punya pembayaran');
+  if(!(d.rek||[]).some(k=>k.id===c.rek.id))throw _tolak('rekening '+c.rek.nama+' sudah tidak ada');
+  x.payments=[{id:p.op,jumlah:r.nominal,tgl:p.tgl,rek_id:c.rek.id,catatan}];
+  if(r.nominal>=x.total)x.terima_status='lunas';
+  _logDraf(d,p.op,'terima_invd','Terima dari dapur (Kopra)','invd',x.id,x.no,fmtF(r.nominal)+' ke '+c.rek.nama+' · sheet baris '+r.row+(c.state==='beda'?' · nominal invoice '+fmtF(x.total):''));
+  return{no:x.no,id:x.id,po_id:x.po_id,cara:'terima'};
 }
 function _kStatusRekon(hasil){return hasil.some(h=>h.hasil==='menunggu')?KOPRA_STATUS.sebagian:KOPRA_STATUS.rekon;}
 // Sinkronkan ringkasan baris menunggu batch ini ke sims/kopra.menunggu
@@ -1002,7 +1012,11 @@ async function _kRekonJalankan(b,items,otomatis){
     // Cek ulang kondisi terkini (data bisa berubah sejak usulan dibuat)
     const k=_kKandidat(r,b.tgl);const c=k.cands.find(x=>x.id===it.pilih);
     if(!c||(c.state!=='siap'&&c.state!=='beda')){hasil.push(Object.assign(base,{inv:c?c.no:'',cara:k.cara,hasil:'menunggu',catatan:'gagal: '+(c?c.why:'invoice tidak ditemukan')}));continue;}
-    hasil.push(_kCatatSatu(r,c,b.tgl));
+    _kp.sibuk=Date.now();
+    // Gagal satu baris tidak menghentikan yang lain. Kalau ternyata sempat masuk,
+    // _kBersihkanMenunggu menutup barisnya dari catatan "Sheet baris N".
+    try{hasil.push(await _kCatatSatu(r,c,b.tgl,b.id));}
+    catch(e){console.error('[Kopra] catat baris '+r.row+':',e);hasil.push(Object.assign(base,{inv:c.no,cara:k.cara,hasil:'menunggu',catatan:(e.tolak?'gagal: ':'belum terkonfirmasi: ')+e.message}));}
   }
   const n=hasil.filter(h=>h.hasil==='dicatat').length,nm=hasil.filter(h=>h.hasil==='menunggu').length;
   b.rekon=Object.assign({at:new Date().toISOString(),by:_currentUser?.email||'',hasil},otomatis?{otomatis:true}:{});
@@ -1037,7 +1051,9 @@ async function kopraCatatMenunggu(batchId,row,candId){
   if(!c||(c.state!=='siap'&&c.state!=='beda')){showToast('Invoice tidak lagi bisa dicatat: '+(c?c.why:'tidak ditemukan'),true);return;}
   if(!confirm(`Catat ${c.no} lunas untuk transfer ${_kFmtTgl(b.tgl)} baris ${row} (${r.nama}, ${_kFmtNum(r.nominal)})?`+(c.state==='beda'?'\n\nPerhatian: '+c.why:'')))return;
   _kp.sibuk=Date.now();
-  const baru=_kCatatSatu(r,c,b.tgl);
+  let baru;
+  try{baru=await _kCatatSatu(r,c,b.tgl,b.id);}
+  catch(e){console.error('[Kopra] catat menunggu:',e);showToast(_pesanGagal(e),true);return;}
   b.rekon.hasil=b.rekon.hasil.map(x=>x.row===row?baru:x);
   await _kLoadDoc();_kSyncMenunggu(b);
   const st=_kStatusRekon(b.rekon.hasil);

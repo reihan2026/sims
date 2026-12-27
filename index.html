@@ -1056,8 +1056,9 @@
       </div>
     </div>
     <input type="hidden" id="bayar-invv-id">
+    <div id="bayar-invv-status" role="status" aria-live="polite" style="display:none;margin-top:10px;padding:8px 10px;border-radius:var(--r);font-size:12px"></div>
   </div>
-  <div class="mf"><button class="btn bw" id="bayar-konv-pt" style="margin-right:auto" title="Pakai ini kalau dapur yang membayar langsung ke vendor. Invoice akan ditagihkan pass-through, dan pembayaran manual yang sudah tercatat akan dihapus." onclick="konversiPTdariBayar()">⇄ Konversi Pass-through</button><button class="btn" onclick="closeModal('modal-bayar-invv')">Batal</button><button class="btn bp" onclick="saveBayarInvV()">Rekam pembayaran</button></div>
+  <div class="mf"><button class="btn bw" id="bayar-konv-pt" style="margin-right:auto" title="Pakai ini kalau dapur yang membayar langsung ke vendor. Invoice akan ditagihkan pass-through, dan pembayaran manual yang sudah tercatat akan dihapus." onclick="konversiPTdariBayar()">⇄ Konversi Pass-through</button><button class="btn" onclick="closeModal('modal-bayar-invv')">Batal</button><button class="btn bp" id="bayar-invv-save" onclick="saveBayarInvV()">Rekam pembayaran</button></div>
 </div></div>
 
 <!-- Bulk rekam bayar beberapa invoice vendor -->
@@ -1077,6 +1078,7 @@
       <div class="fg"><label class="lbl">Tanggal bayar</label><input type="date" id="bulk-bayar-invv-tgl"></div>
     </div>
     <div id="bulk-bayar-invv-info" style="font-size:12px"></div>
+    <div id="bulk-bayar-invv-status" role="status" aria-live="polite" style="display:none;margin-top:10px;padding:8px 10px;border-radius:var(--r);font-size:12px"></div>
   </div>
   <div class="mf"><button class="btn" onclick="closeModal('modal-bulk-bayar-invv')">Batal</button><button class="btn bp" id="bulk-bayar-invv-save" onclick="saveBulkBayarInvV()">Rekam bayar</button></div>
 </div></div>
@@ -1310,10 +1312,11 @@
       </div>
     </div>
     <input type="hidden" id="konv-invv-id">
+    <div id="konv-status" role="status" aria-live="polite" style="display:none;margin-top:10px;padding:8px 10px;border-radius:var(--r);font-size:12px"></div>
   </div>
   <div class="mf">
     <button class="btn" onclick="closeModal('modal-konversi-pt')">Batal</button>
-    <button class="btn bt" onclick="saveKonversiPT()">Tandai lunas (pass-through)</button>
+    <button class="btn bt" id="konv-save" onclick="saveKonversiPT()">Tandai lunas (pass-through)</button>
   </div>
 </div></div>
 
@@ -1356,24 +1359,25 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script src="js/firebase.js?v=7476d3db"></script>
-<script src="js/data.js?v=8f7c1d1c"></script>
+<script src="js/gabung.js?v=ffc3f566"></script>
+<script src="js/data.js?v=876a4d93"></script>
 <script src="js/utils.js?v=73b855b3"></script>
 <script src="js/master.js?v=084aed35"></script>
 <script src="js/po-form.js?v=647e7997"></script>
 <script src="js/po.js?v=b5c91429"></script>
 <script src="js/po-sync.js?v=8e42688b"></script>
-<script src="js/invoice-vendor.js?v=bc311eef"></script>
-<script src="js/invoice-dapur.js?v=fff8631f"></script>
+<script src="js/invoice-vendor.js?v=82786cba"></script>
+<script src="js/invoice-dapur.js?v=3166ff74"></script>
 <script src="js/cashflow.js?v=b1c31989"></script>
 <script src="js/dashboard.js?v=a00257e4"></script>
-<script src="js/misc.js?v=38df6509"></script>
+<script src="js/misc.js?v=661717d2"></script>
 <script src="js/laporan.js?v=df86e333"></script>
 <script src="js/vendor.js?v=ae4071e6"></script>
 <script src="js/scan.js?v=f36b6810"></script>
 <script src="js/arsip.js?v=620645fd"></script>
-<script src="js/arsip-data.js?v=5c434b5c"></script>
+<script src="js/arsip-data.js?v=3cc04d2d"></script>
 <script src="js/baca-invoice.js?v=b4311518"></script>
-<script src="js/kopra.js?v=fc88f0c1"></script>
+<script src="js/kopra.js?v=fd3556bb"></script>
 <script src="js/bgn.js?v=23acbd42"></script>
 <script src="js/periode.js?v=8e7aa7fe"></script>
 </body>

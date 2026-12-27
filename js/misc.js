@@ -164,6 +164,17 @@ function toggleHariSec(id){
   if(arrow)arrow.textContent=isCollapsed?'▲':'▼';
 }
 
+// Pelunasan otomatis invoice vendor pass-through. Hanya SISA yang dicatat (dulu
+// total penuh, jadi invoice yang direvisi naik tercatat dibayar dua kali), dan id
+// diturunkan dari keadaan invoice supaya dua tab yang menjalankannya bersamaan
+// menghasilkan satu pembayaran yang sama.
+function _lunasiPT(iv,tgl){
+  const n=invVNet_compute(iv);
+  if(!iv.payments)iv.payments=[];
+  if(n.sisa>0)iv.payments.push({id:'PT_'+iv.id+'_'+Math.round(n.paid),jumlah:n.sisa,tgl,rek_id:'',catatan:'Otomatis — dibayar dapur (pass-through)'});
+  iv.bayar_status='lunas';
+}
+
 // Auto-sync: mark invV as lunas if linked invD pass-through is already lunas
 // Runs on init to fix legacy data, and can be called manually
 function syncPassthroughInvV(){
@@ -173,10 +184,7 @@ function syncPassthroughInvV(){
   invDs.forEach(d=>{
     const ivObj=invVs.find(v=>v.id===d.pt_inv_id);
     if(ivObj&&ivObj.bayar_status!=='lunas'){
-      if(!ivObj.payments)ivObj.payments=[];
-      const tgl=(d.payments||[]).slice(-1)[0]?.tgl||today();
-      ivObj.payments.push({id:uid(),jumlah:ivObj.total,tgl,rek_id:'',catatan:'Otomatis — dibayar dapur (pass-through)'});
-      ivObj.bayar_status='lunas';
+      _lunasiPT(ivObj,(d.payments||[]).slice(-1)[0]?.tgl||today());
       fixed++;
     }
   });
@@ -207,13 +215,14 @@ function syncMissingPTInvD(){
     const dapur=po?.dapur||'';
     const tgl=(iv.payments||[]).slice(-1)[0]?.tgl||iv.tgl||today();
     const noInvD=nextInvNo('d');
+    // id tetap: dua tab yang memperbaiki invoice yang sama menghasilkan satu invoice
     const newInvD={
-      id:uid(),no:noInvD,tgl,dapur,po_id:iv.po_id,
+      id:'PTD_'+iv.id,no:noInvD,tgl,dapur,po_id:iv.po_id,
       type:'passthrough',pt_inv_id:iv.id,
       items:[],total:iv.total,
       jatuh:'',catatan:`Pass-through — ${iv.no} (${iv.vendor})`,
       terima_status:'lunas',
-      payments:[{id:uid(),jumlah:iv.total,tgl,rek_id:'',catatan:'Pass-through otomatis'}],
+      payments:[{id:'PTD_'+iv.id+'_p',jumlah:iv.total,tgl,rek_id:'',catatan:'Pass-through otomatis'}],
       created:new Date().toISOString()
     };
     invDs.push(newInvD);
@@ -371,11 +380,19 @@ function saveBulkKirim(){
   if(_currentPoId===poId)showDetail(poId);else renderDaftar();
 }
 
-function addLog(action,label,refType,refId,refNo,detail){
+// Catat log ke draf transaksi (lihat _tulisServer). id = ID operasi, jadi
+// mengulang operasi yang sama tidak menambah jejak audit kedua.
+function _logDraf(d,id,action,label,refType,refId,refNo,detail){
+  if(!d.log)d.log=[];
+  if(d.log.some(l=>l.id===id))return;
+  d.log.unshift(_entriLog(id,action,label,refType,refId,refNo,detail));
+  if(d.log.length>LOG_DARURAT)d.log.splice(LOG_DARURAT);
+}
+function _entriLog(id,action,label,refType,refId,refNo,detail){
   const u=getUserProfile();
   const now=new Date();
-  const entry={
-    id:uid(),
+  return{
+    id,
     tgl:now.toISOString().split('T')[0],
     time:now.toTimeString().split(' ')[0],
     user:u.nama||'—',
@@ -389,12 +406,15 @@ function addLog(action,label,refType,refId,refNo,detail){
     ref_type:refType,ref_id:refId||'',ref_no:refNo||'',
     detail:detail||''
   };
+}
+function addLog(action,label,refType,refId,refNo,detail){
   const logs=getLog();
-  logs.unshift(entry);// newest first
+  logs.unshift(_entriLog(uid(),action,label,refType,refId,refNo,detail));// newest first
   if(logs.length>LOG_DARURAT)logs.splice(LOG_DARURAT);
   setLog(logs);
-  if(logs.length>MAX_LOG+LOG_BATCH)setTimeout(pindahLogLama,1500);
+  _cekPindahLog();
 }
+function _cekPindahLog(){if(getLog().length>MAX_LOG+LOG_BATCH)setTimeout(pindahLogLama,1500);}
 
 function saveUserProfile(){
   const uid=_currentUser?.uid;if(!uid)return;

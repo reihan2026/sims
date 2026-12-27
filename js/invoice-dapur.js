@@ -570,9 +570,7 @@ function saveTerima(){
   if(isPT&&inv.terima_status==='lunas'&&inv.pt_inv_id){
     const invVs=getInvV();const ivObj=invVs.find(v=>v.id===inv.pt_inv_id);
     if(ivObj&&ivObj.bayar_status!=='lunas'){
-      if(!ivObj.payments)ivObj.payments=[];
-      ivObj.payments.push({id:uid(),jumlah:ivObj.total,tgl,rek_id:'',catatan:'Otomatis — dibayar dapur (pass-through)'});
-      ivObj.bayar_status='lunas';
+      _lunasiPT(ivObj,tgl);
       setInvV(invVs);
       showToast('Penerimaan direkam & invoice vendor otomatis lunas!');
     } else showToast('Penerimaan direkam!');

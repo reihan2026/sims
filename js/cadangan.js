@@ -75,7 +75,11 @@ function _cdPdf(c){
   return out;
 }
 const _cdB64=/^[A-Za-z0-9+/]+={0,2}$/;
-const _cdPdfUtuh=s=>s.slice(0,1024).includes('%PDF-')&&s.includes('%%EOF');
+// Kepala PDF, minimal satu objek, lalu penanda akhir. Isi halamannya tidak dibaca.
+function _cdPdfUtuh(s){
+  const awal=s.slice(0,1024).indexOf('%PDF-'),akhir=s.lastIndexOf('%%EOF');
+  return awal>=0&&akhir>awal&&/\d\s+\d+\s+obj/.test(s.slice(awal,akhir));
+}
 // ----- Struktur gambar (s = string biner) -----
 // Ditelusuri dari awal sampai penanda akhir: ukuran gambar, isi gambar, dan akhir berkas
 // harus ada. Pikselnya tidak didekode. Yang masih ditoleransi browser (data tambahan
@@ -176,8 +180,8 @@ function _cdBerkasSah(r,x){
   if(!_cdObj(x))return false;
   return r.n?typeof x.d==='string'&&_cdB64.test(x.d)&&x.i===r.i&&x.n===r.n:_cdLampiranSah(x.data);
 }
-// PDF BGN disatukan lagi dari potongannya dan dicocokkan dengan SHA-256 di metadata.
-// Tanpa SHA-256 di metadata, yang bisa dipastikan hanya bahwa isinya PDF utuh.
+// PDF BGN disatukan lagi dari potongannya. Formatnya selalu diperiksa: SHA-256 yang cocok
+// hanya membuktikan isinya sama dengan yang dicatat, bukan bahwa isinya PDF.
 async function _cdPdfRusak(c){
   const rusak=[],b=c.berkas||{};
   for(const x of _cdPdf(c)){
@@ -187,8 +191,8 @@ async function _cdPdfRusak(c){
     const subtle=(typeof crypto!=='undefined'&&crypto.subtle)||require('crypto').webcrypto.subtle;
     let s='',sah=false;
     try{s=atob(id.map(k=>b[k].d).join(''));}catch(e){}
-    if(!x.sha)sah=_cdPdfUtuh(s);
-    else if(s){
+    sah=_cdPdfUtuh(s);
+    if(sah&&x.sha){
       const u=new Uint8Array(s.length);
       for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
       sah=[...new Uint8Array(await subtle.digest('SHA-256',u))].map(n=>n.toString(16).padStart(2,'0')).join('')===x.sha;
@@ -301,7 +305,7 @@ async function buatCadangan(baca,opsi){
     else if(isi||!x.opsional)hilang.push({kunci:x.id,dipakai:x.dipakai+(isi?' (isi tidak sah)':'')});
     lapor('membaca berkas '+(++n)+'/'+perlu.length);
   });
-  (await _cdPdfRusak(c)).forEach(x=>x.id.forEach(k=>{delete c.berkas[k];hilang.push({kunci:k,dipakai:x.label+' (isi tidak cocok dengan sidiknya)'});}));
+  (await _cdPdfRusak(c)).forEach(x=>x.id.forEach(k=>{delete c.berkas[k];hilang.push({kunci:k,dipakai:x.label+' (bukan PDF utuh atau tidak cocok dengan sidiknya)'});}));
   c.manifest=_cdManifest(c,{terlindungi:opsi.terlindungi,hilang,luar,dikecualikan:dikecualikan.map(x=>({kunci:x.id,dipakai:x.dipakai}))});
   c.exported=new Date().toISOString();c.ver=CADANGAN_VER;
   return c;

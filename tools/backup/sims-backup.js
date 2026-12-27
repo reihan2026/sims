@@ -43,7 +43,7 @@ const pembaca=db=>async(kol,id)=>{const s=await db.collection(kol).doc(id).get()
 const buatDariDb=(db,opsi)=>C.buatCadangan(pembaca(db),{terlindungi:true,daftar:async kol=>(await db.collection(kol).listDocuments()).map(d=>d.id),...opsi});
 async function periksaIsi(c){
   const {galat,ingat}=C._cdPeriksa(c);
-  if(!galat.length)(await C._cdPdfRusak(c)).forEach(x=>galat.push(x.label+': isi PDF tidak cocok dengan SHA-256.'));
+  if(!galat.length)(await C._cdPdfRusak(c)).forEach(x=>galat.push(x.label+': bukan PDF utuh atau tidak cocok dengan SHA-256.'));
   return{galat,ingat};
 }
 function semuaDokumen(c){

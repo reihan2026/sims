@@ -59,8 +59,9 @@ bagian dan berkas, serta empat daftar:
 Semua dibaca dari server; lampiran di cache browser tidak dipakai. Lampiran harus berupa
 data URL base64 yang isinya memang PNG/JPG/GIF/WebP/PDF dan tidak terpotong. Struktur
 gambar ditelusuri sampai penanda akhirnya (ukuran, data gambar, CRC untuk PNG), tetapi
-pikselnya tidak didekode. Jenis lain (mis. HEIC) hanya dicek base64-nya. PDF BGN dicocokkan dengan
-SHA-256 di metadatanya. `lengkap: false` membuat nama file memuat
+pikselnya tidak didekode. Jenis lain (mis. HEIC) hanya dicek base64-nya. PDF BGN harus
+berformat PDF utuh (kepala, objek, penanda akhir) **dan** cocok dengan SHA-256 di
+metadatanya; halamannya tidak dirender. `lengkap: false` membuat nama file memuat
 `TIDAK-LENGKAP`. Sidik manifest mendeteksi kerusakan, bukan pemalsuan; backup
 terlindungi menolak keduanya.
 
@@ -75,7 +76,7 @@ tidak diubah di server.
 4. Arsip, data Kopra, dan lampiran yang isinya berbeda disamakan.
 5. Dokumen BGN: hanya hari/PDF yang hilang diisi. Hari yang sudah ada tidak ditimpa.
 6. Semua berkas yang dirujuk hasil akhir di server diperiksa ada dan utuh, termasuk yang
-   dipertahankan (SHA-256 untuk PDF BGN) dan hari BGN lain di indeks server yang tidak
+   dipertahankan (format dan SHA-256 untuk PDF BGN) dan hari BGN lain di indeks server yang tidak
    dibawa backup. Hanya untuk backup versi 9.
 
 Kalau langkah 5–6 menemukan kekurangan, hasilnya "pemulihan BELUM LENGKAP" beserta

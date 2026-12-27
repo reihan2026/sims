@@ -9,3 +9,6 @@ Koordinator 27/12/2026 21.07 WIB: node --test tests/cadangan.test.js tests/resto
 
 ## Revisi setelah 286d54b (struktur gambar, hari BGN lain di indeks server)
 Koordinator 28/12/2026 05.52 WIB, commit 6ca8e78: `node --test tests/cadangan.test.js tests/restore.test.js tests/pembayaran/pembayaran.test.js tests/bgn/app.test.js` lulus **180/180**. Browser nyata Chrome 159 pada `tests/restore-ui.html?bukti=1`, setelah reload, menghasilkan **LULUS 62/62** pada 05.52.33 WIB, tanpa skenario gagal. Matriks desktop 1280×800 dan ponsel 390×844 mencakup tombol ⬇ Backup, ringkasan, hasil unduhan, buka 3 PNG/5 PDF, kegagalan dan retry, PDF BGN hari tambahan di indeks server, serta backup gambar rusak. Database dan berkas sintetis. Emulator Firestore, jadwal produksi, dan IAM tidak diperiksa.
+
+## Revisi setelah f20cb68 (format PDF BGN diperiksa walau SHA-256 cocok)
+Regresi ditambahkan di `tests/cadangan.test.js`. Tes otomatis dan browser **belum dijalankan** untuk revisi ini; hasil 180/180 dan 62/62 di atas berlaku untuk commit 6ca8e78 saja.

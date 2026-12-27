@@ -182,6 +182,36 @@ test('gambar terpotong atau tanpa isi gambar ditolak; gambar utuh diterima',asyn
   assert.match(C._cdPeriksa(c).galat.join(' '),/Isi berkas invv_V1 tidak sah/);
 });
 
+test('PDF BGN yang bukan PDF ditolak walau SHA-256-nya cocok',async t=>{
+  const sha=isi=>kripto.createHash('sha256').update(isi,'latin1').digest('hex'),TTD='bgn_20260105_lpdh_v1_ttd_0';
+  // Mengganti isi lpdh beserta SHA-256 di metadatanya; berkas(id) → dokumen potongannya
+  const ganti=(hari,berkas,isi)=>{const b=btoa(isi);hari.docs.lpdh.sha=sha(isi);berkas(LPDH+'_0').d=b.slice(0,8);berkas(LPDH+'_1').d=b.slice(8);};
+  const kasus={'teks biasa':'plain text, not a PDF','kepala dan akhir tanpa objek':'%PDF-1.4\nbukan PDF\n%%EOF\n','PDF terpotong':PALSU.pdfSintetis('uji').slice(0,300)};
+  const asli=await (await siapkan(lengkap())).backup();
+  for(const [nama,isi] of Object.entries(kasus))await t.test(nama,async()=>{
+    // Backup dari server
+    const s=lengkap();ganti(s.bgn_h_20260105,id=>s['sims_files/'+id],isi);
+    const c=await (await siapkan(s)).backup();
+    assert.equal(c.manifest.lengkap,false);assert.deepEqual(c.manifest.hilang.map(x=>x.kunci).sort(),[LPDH+'_0',LPDH+'_1']);
+    assert.match(c.manifest.hilang[0].dipakai,/bukan PDF utuh/);assert.equal(c.berkas[LPDH+'_0'],undefined);
+    // File backup yang terlanjur membawanya
+    const b=klon(asli);ganti(b.bgn.hari['20260105'],id=>b.berkas[id],isi);segel(b);
+    assert.deepEqual((await C._cdPdfRusak(b)).map(x=>x.label),['BGN 2026-01-05 lpdh']);
+    assert.match((await ALAT.periksaIsi(b)).galat.join(' '),/BGN 2026-01-05 lpdh: bukan PDF utuh/);
+    const u=await siapkan(PALSU.serverSintetis());u.buka(b);assert.deepEqual(u.galat(),[]);await u.jalan();
+    assert.match(u.body(),/bukan PDF utuh.*BGN 2026-01-05 lpdh/);assert.deepEqual(u.tulis(),[]);
+    // Berkas di server yang dipertahankan restore
+    const v=await siapkan(s);v.buka(asli);await v.jalan();
+    assert.equal(v.js('_rsJob.selesai'),true,v.body());assert.equal(v.js('_rsJob.sukses'),false);
+    assert.match(v.body(),/BGN 2026-01-05 lpdh: isi PDF di server rusak/);
+  });
+  await t.test('PDF bertanda tangan di backup terlindungi',async()=>{
+    const s=lengkap(),isi=kasus['teks biasa'];s.bgn_h_20260105.signed.lpdh.sha=sha(isi);s['sims_files/'+TTD].d=btoa(isi);
+    const c=await ALAT.buatDariDb(PALSU.buatFirestorePalsu(s).db,{jeda:0});
+    assert.equal(c.manifest.lengkap,false);assert.deepEqual(c.manifest.hilang.map(x=>x.kunci),[TTD]);
+  });
+});
+
 test('PO yang tetap ada di data aktif dan arsip: backup ditandai tidak lengkap beserta penyebabnya',async()=>{
   const s=lengkap();s['sims_arsip/2026-01'].po.push(s.data.po[0]);
   const u=await siapkan(s),c=await u.backup();

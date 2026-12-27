@@ -456,7 +456,7 @@ async function _rsSiapkanLain(job){
   job.lain=[];job.lewati=[];job.beres=new Set();
   if(!_rsV9(job.data))return;
   const rusak=await _cdPdfRusak(job.data);
-  if(rusak.length)throw new Error('Isi PDF di backup tidak cocok dengan sidiknya: '+rusak.map(x=>x.label).join(', ')+'.');
+  if(rusak.length)throw new Error('Isi PDF di backup bukan PDF utuh atau tidak cocok dengan sidiknya: '+rusak.map(x=>x.label).join(', ')+'.');
   let lain=_cdDokumenLain(job.data);
   if(job.data.kopra){
     const k=await _rsBaca('kopra');

@@ -350,6 +350,51 @@ test('restore gagal: _dasar disegarkan, edit yang ditolak dibuang, pembayaran di
   assert.deepEqual(inv(db,'V1').payments.map(p=>p.id),[op]);
 });
 
+// Regresi: edit yang ditolak SELAMA menunggu antrean dulu ikut disalin sebagai edit
+// sah, lalu terkirim setelah restore gagal. Batasnya saat kunci dipasang, apa pun
+// akhir transaksi yang ditunggu.
+for(const akhir of['tersimpan','putus','ditolak','lewat batas tunggu'])
+test('restore gagal, pembayaran yang ditunggu '+akhir+': edit selama menunggu dibuang, edit sebelumnya tersimpan',async()=>{
+  const{db,a,b}=await siap();
+  const editSah=()=>a.js("getInvV().find(v=>v.id==='V3').catatan='edit sah';setInvV(getInvV());");
+  a.bukaBayar('V1');
+  if(akhir==='ditolak'){
+    a.js('_snapshotUnsub()'); // Ani belum tahu Budi sudah melunasi V1
+    b.bukaBayar('V1');await b.bayar();
+  }
+  if(akhir==='putus'){db.gagal='sebelum';db.sisa=1;}
+  if(akhir==='lewat batas tunggu')a.js('_rsBatasWaktu=20');
+  db.jeda=40;
+  // Kotor sebelum transaksi (ikut dikirim, _dirty kosong saat dikunci) atau di tengahnya
+  const ikutTransaksi=akhir==='putus'||akhir==='ditolak';
+  if(ikutTransaksi)editSah();
+  const bayar=a.bayar();await tunggu(10);
+  if(!ikutTransaksi)editSah();
+  a.js("_rsTulis=()=>Promise.reject(new Error('ditolak (uji)'));");
+  bukaRestore(a);const restore=a.js('jalankanRestore()');
+  a.js("{const v=getInvV();v.find(x=>x.id==='V3').total=999999;v.find(x=>x.id==='V1').jatuh='2099-01-01';setInvV(v);}");
+  assert.equal(a.js('_saving'),true,'edit terjadi selama transaksi masih berjalan');
+  assert.match(a.toast.at(-1).m,/TIDAK disimpan/);
+  await Promise.all([bayar,restore]);
+  db.jeda=0;await tunggu(40);
+  assert.equal(a.js('_rsJob.sukses'),false);assert.equal(a.js('_restoreLock'),'');
+  const lunas=akhir==='putus'?0:100000;
+  const periksa=v=>{
+    const v1=v.find(x=>x.id==='V1'),v3=v.find(x=>x.id==='V3');
+    assert.equal(v3.total,70000);assert.equal(v3.catatan,'edit sah');
+    assert.equal(v1.jatuh,'');assert.equal(total(v1),lunas);
+  };
+  periksa(a.cache('invv'));
+  await a.js('flushNow()');
+  periksa(server(db).invv);
+  assert.equal(logBayar(db).length,lunas?1:0);
+  if(akhir==='putus'){
+    const op=JSON.parse(a.ls.get('sims_bayar_tunda')).V1.op;
+    await a.bayar();
+    assert.deepEqual(inv(db,'V1').payments.map(p=>p.id),[op]);assert.equal(inv(db,'V3').total,70000);
+  }
+});
+
 test('restore menyerah menunggu transaksi lambat: kunci baru dibuka setelah transaksi tuntas',async()=>{
   const{db,a}=await siap();
   db.jeda=100;a.js('_rsBatasWaktu=20');

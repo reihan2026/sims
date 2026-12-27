@@ -31,3 +31,16 @@ Koordinator 27/12/2026 20.32 WIB, Chrome 159.0.0.0 browser nyata: reload tests/r
 Restore menerima alamat/telepon berupa angka dari data lama, tetapi `printInvDFormal` di `js/vendor.js` memanggil `.replace()` langsung pada nilainya sehingga cetak dan PDF gagal. Perbaikannya di fungsi cetak: nilai diubah ke teks dulu. Validasi tidak diperketat supaya backup lama tetap bisa dipulihkan, dan data angka yang sudah ada di server ikut tertangani.
 
 Tes baru memulihkan backup sintetis, memuat ulang dari server tiruan, lalu menjalankan `printInvDFormal` asli untuk 18 kombinasi. Sesi penulisnya tidak punya terminal atau browser, jadi `node --test tests/restore.test.js` **belum dijalankan** atas perubahan ini. Hasil 75/75 dan 36/36 di atas berasal dari kode sebelumnya. Modal restore dan harness UI tidak berubah.
+
+# Integrasi restore dan pembayaran: edit selama menunggu antrean
+Review atas merge b82882d (137 tes lulus) menemukan bahwa edit yang ditolak selama restore menunggu transaksi berjalan tetap terkirim setelah restore gagal. Penyebabnya, edit yang sah baru disalin setelah antrean habis.
+
+Sekarang `_cache` disalin saat kunci dipasang (`_isiKunci` di `js/data.js`). Hasil transaksi yang ditunggu digabung ke salinan itu, lalu salinan dipakai saat kunci dibuka. Empat tes baru di `tests/pembayaran/pembayaran.test.js` mencakup transaksi yang tersimpan, putus, ditolak, dan melewati batas tunggu.
+
+Sesi penulisnya tidak punya terminal atau browser. Yang **belum dijalankan** atas perubahan ini:
+
+- `node --test tests/restore.test.js tests/pembayaran/pembayaran.test.js tests/bgn/app.test.js` (harapan: 141 tes).
+- `tests/restore-ui.html?bukti=1` dan pratinjau pembayaran `?auto=1`. Bukti browser di dokumen ini dan `docs/pembayaran-validation.md` berasal dari sebelum merge. HTML, modal, dan harness tidak berubah.
+- `sh tools/stamp-versions.sh` untuk penanda `?v=` `js/data.js` dan `js/restore.js` di `index.html`. Keduanya harus terbit bersama karena `js/restore.js` memakai `_isiKunci` dari `js/data.js`.
+
+Keterbatasan: setelah kunci dibuka, data dimuat ulang dari server. Edit pada jeda singkat itu ditolak dengan pesan "belum selesai dimuat", tetapi masih tertinggal di `_cache` dan bisa ikut simpan berikutnya. Perilaku `loadAllData` ini tidak diubah di sini.

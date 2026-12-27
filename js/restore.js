@@ -484,26 +484,30 @@ async function _rsEksekusi(job,lapor){
   }
   job.utama='terverifikasi';
 }
-let _rsSimpanan=null;     // {key: isi _cache} untuk key kotor saat antrean simpan habis
 let _rsKunciKe=0;         // membatalkan pembukaan kunci tertunda dari percobaan lama
 let _rsAntreTuntas=false;
 function _rsHentikanTimer(){if(_saveTimer){clearTimeout(_saveTimer);_saveTimer=null;}}
 async function _rsKunci(){
   _restoreLock='jalan';_rsKunciKe++;_rsAntreTuntas=false;
   _rsHentikanTimer();
+  // Disalin sebelum await pertama: edit selama menunggu antrean sudah ditolak
+  // saveData. Semua key, bukan hanya _dirty — transaksi yang sedang berjalan
+  // mengosongkan _dirty dan mengisinya lagi kalau gagal. Saat diulang tanpa kunci
+  // sempat dibuka, salinan pertama yang berlaku.
+  if(!_isiKunci){_isiKunci={};Object.keys(_cache).forEach(k=>{if(!k.startsWith('file_'))_isiKunci[k]=stripUndefined(_cache[k]);});}
   // Transaksi yang sudah berjalan harus tuntas dulu; yang masih mengantre
   // ditolak oleh _tulisServerInti begitu gilirannya tiba.
   try{await _rsTunggu(()=>_antreanTulis,'penyimpanan sebelumnya');}
   catch(e){throw new Error('Penyimpanan sebelumnya belum selesai. Periksa koneksi internet.');}
   _rsAntreTuntas=true;
   _rsHentikanTimer(); // transaksi yang gagal memasang timer percobaan ulang
-  if(!_rsSimpanan){_rsSimpanan={};_dirty.forEach(k=>{_rsSimpanan[k]=stripUndefined(_cache[k]);});}
 }
 // saveData yang ditolak selama terkunci sudah terlanjur mengubah _cache. Tanpa
 // langkah ini gabung3 membacanya sebagai edit sah (beda dari _dasar) dan ikut
-// mengirimnya di simpan berikutnya. Edit sebelum restore (_dirty) dipertahankan.
+// mengirimnya di simpan berikutnya. Edit sebelum kunci dipasang (_dirty) diambil
+// dari _isiKunci, yang sudah memuat hasil transaksi yang ditunggu (js/data.js).
 function _rsPulihkanCache(){
-  const s=_rsSimpanan||{};_rsSimpanan=null;
+  const s=_isiKunci||{};_isiKunci=null;
   Object.keys(_cache).forEach(k=>{
     if(k.startsWith('file_'))return;
     if(_dirty.has(k)){if(_rsPunya(s,k))_cache[k]=s[k];}
@@ -565,7 +569,7 @@ async function jalankanRestore(){
 // muat ulang. Cadangan offline ikut dibuang supaya data sebelum restore tidak
 // menjadi _dasar kalau server tidak terjangkau saat itu.
 function _rsTutupTab(){
-  _restoreLock='selesai';_dirty.clear();_rsHentikanTimer();_rsSimpanan=null;
+  _restoreLock='selesai';_dirty.clear();_rsHentikanTimer();_isiKunci=null;
   try{localStorage.removeItem('sims_cache');}catch(e){}
 }
 function _rsMuatUlang(){location.reload();}

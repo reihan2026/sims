@@ -243,6 +243,14 @@ let _saving=false;
 // ''|'jalan'|'selesai' — selama terisi, saveData/_flushSave/_tulisServer tidak
 // menulis apa pun supaya _cache lama tidak menimpa hasil restore (js/restore.js).
 let _restoreLock='';
+// Salinan _cache saat kunci dipasang (js/restore.js) = batas edit yang sah. Edit
+// sesudahnya ditolak saveData tetapi sudah mengubah _cache. Isi server yang masuk
+// dari transaksi yang masih berjalan digabung ke salinan ini dengan dasar yang
+// sama seperti ke _cache, supaya hasilnya tidak terbalik saat salinan dipakai.
+let _isiKunci=null;
+function _gabungKeKunci(k,dasar,server){
+  if(_isiKunci&&_isiKunci[k]!==undefined)_isiKunci[k]=stripUndefined(gabung3(dasar,_isiKunci[k],server,k,[]));
+}
 // Sengaja tanpa e.tolak: percobaan bayar SEBELUMNYA dengan ID operasi yang sama
 // mungkin sudah masuk, jadi form harus tetap menyimpan ID itu untuk diulang.
 function _cekRestore(){if(_restoreLock)throw new Error('Restore backup sedang berjalan — tidak ada yang ditulis');}
@@ -301,6 +309,7 @@ function _terapkanServer(d){
     if(k.startsWith('file_')||d[k]===undefined||_samaIsi(d[k],_dasar[k]))return;
     const baru=stripUndefined(d[k]);
     _cache[k]=stripUndefined(gabung3(_dasar[k],_cache[k],baru,k,[]));
+    _gabungKeKunci(k,_dasar[k],baru);
     _dasar[k]=baru;berubah=true;
   });
   Object.keys(d).forEach(k=>{if(k.startsWith('file_'))_cache[k]=d[k];});
@@ -369,6 +378,7 @@ async function _tulisServerInti(kunci,mutasi){
       if(!_samaIsi(lokal[k],r.d[k]))dariLain=true;
       // Pengguna mungkin mengedit lagi selama transaksi berjalan — pertahankan
       if(!_samaIsi(_cache[k],r.d[k]))_cache[k]=stripUndefined(gabung3(lokal[k],_cache[k],r.d[k],k,[]));
+      _gabungKeKunci(k,lokal[k],r.d[k]);
       _dasar[k]=r.d[k];
     });
     if(dariLain){_rc.invalidate();if(!mutasi)_reRenderActivePage();}

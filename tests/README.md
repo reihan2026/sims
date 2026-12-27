@@ -21,7 +21,8 @@ tanpa logo) dan memeriksa HTML untuk jendela cetak dan PDF. Pembuatan berkas PDF
 html2canvas/jsPDF dan dialog cetak browser tidak termasuk.
 
 Interaksi restore dengan transaksi pembayaran (menunggu yang berjalan, menolak
-yang baru dan mengantre, `_dasar` setelah gagal, tab lain setelah sukses) diuji
+yang baru dan mengantre, `_dasar` setelah gagal, edit yang ditolak selama menunggu
+antrean, tab lain setelah sukses) diuji
 dengan dua klien di `node --test tests/pembayaran/pembayaran.test.js`.
 
 ## Tampilan

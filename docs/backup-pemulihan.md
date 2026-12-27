@@ -221,13 +221,12 @@ Fixture: satu PO aktif + nota, satu PO arsip + lampiran, satu batch Kopra, satu 
 BGN dengan empat PDF dan versi bertanda tangannya. PNG dan PDF-nya sintetis tetapi
 berformat sah; tes membukanya lagi setelah pemulihan. Database-nya tiruan di memori.
 
-Hasil per commit dicatat di `docs/backup-validation.md`. Yang terakhir tercatat, 175/175
-dan `LULUS 56/56`, berasal dari commit 286d54b. Revisi sesudahnya (struktur gambar, hari
-BGN lain di indeks server) belum diuji:
+Hasil per commit dicatat di `docs/backup-validation.md`. Untuk commit 6ca8e78,
+tes otomatis lulus 180/180 dan matriks browser nyata Chrome 159 lulus 62/62.
 
 | Pemeriksaan revisi sesudah 286d54b | Hasil |
 |---|---|
-| Tes otomatis di atas | belum dijalankan; penulis kode tidak punya terminal |
-| `tests/restore-ui.html?bukti=1` (termasuk tombol ⬇ Backup dan pembukaan PNG/PDF) | belum dijalankan; harapan `LULUS 62/62` |
+| Tes otomatis di atas | 180/180 lulus pada 28/12/2026 05.52 WIB |
+| `tests/restore-ui.html?bukti=1` (termasuk tombol ⬇ Backup dan pembukaan PNG/PDF) | LULUS 62/62 pada Chrome 159, desktop dan ponsel, 28/12/2026 05.52 WIB |
 | Pemulihan ke emulator Firestore | belum dijalankan |
 | Backup terjadwal di produksi | **belum dipasang** |

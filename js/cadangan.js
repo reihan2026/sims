@@ -6,7 +6,7 @@
 // Isi versi 9 = semua bidang versi 8, ditambah:
 //   arsip  {YYYY-MM: isi sims_arsip/*}      berkas {id: isi sims_files/*}
 //   kopra  {utama, batch:{id: isi}}         bgn    {cfg, idx, hari:{YYYYMMDD: isi}}
-//   manifest {versi, cakupan, lengkap, total, sidik, sidik_berkas, hilang, dikecualikan, tidak_termasuk}
+//   manifest {versi, cakupan, lengkap, masalah, total, sidik, sidik_berkas, hilang, dikecualikan, tidak_termasuk}
 // Semua dibaca dari SERVER. _cache hanya berisi lampiran yang kebetulan pernah
 // dibuka, jadi tidak pernah dipakai sebagai bukti bahwa sebuah berkas ada.
 const CADANGAN_VER='9';
@@ -74,24 +74,44 @@ function _cdPdf(c){
     })));
   return out;
 }
+const _cdB64=/^[A-Za-z0-9+/]+={0,2}$/;
+const _cdPdfUtuh=s=>s.slice(0,1024).includes('%PDF-')&&s.includes('%%EOF');
+// Lampiran = data URL base64 yang isinya memang jenis berkas itu dan tidak terpotong.
+// Jenis di luar PNG/JPG/GIF/WebP/PDF (mis. HEIC) hanya dicek base64-nya. PNG berisi
+// JPG diterima karena browser membaca isi, bukan nama jenisnya.
+function _cdLampiranSah(url){
+  if(typeof url!=='string')return false;
+  const i=url.indexOf(','),m=i>0&&/^data:([\w.+-]+\/[\w.+-]+)?(?:;[^;,]+)*;base64$/i.exec(url.slice(0,i));
+  if(!m)return false;
+  const b=url.slice(i+1),jenis=(m[1]||'').toLowerCase();
+  if(b.length%4||!_cdB64.test(b))return false;
+  let s;try{s=atob(b);}catch(e){return false;}
+  if(jenis==='application/pdf')return _cdPdfUtuh(s);
+  if(/^image\/(png|jpe?g|gif|webp)$/.test(jenis))return s.startsWith('\x89PNG\r\n\x1a\n')?s.includes('IEND'):/^(\xff\xd8\xff|GIF8[79]a|RIFF[\s\S]{4}WEBP)/.test(s);
+  return s.length>0;
+}
 function _cdBerkasSah(r,x){
   if(!_cdObj(x))return false;
-  return r.n?typeof x.d==='string'&&x.d.length>0&&x.i===r.i&&x.n===r.n:typeof x.data==='string'&&x.data.startsWith('data:');
+  return r.n?typeof x.d==='string'&&_cdB64.test(x.d)&&x.i===r.i&&x.n===r.n:_cdLampiranSah(x.data);
 }
 // PDF BGN disatukan lagi dari potongannya dan dicocokkan dengan SHA-256 di metadata.
+// Tanpa SHA-256 di metadata, yang bisa dipastikan hanya bahwa isinya PDF utuh.
 async function _cdPdfRusak(c){
   const rusak=[],b=c.berkas||{};
   for(const x of _cdPdf(c)){
     const id=[...Array(x.n)].map((_,i)=>'bgn_'+x.key+'_'+i);
-    if(!x.sha||id.some(k=>!b[k]))continue; // yang tidak ada dilaporkan lewat hilang/dikecualikan
+    if(id.some(k=>!b[k]))continue; // yang tidak ada dilaporkan lewat hilang/dikecualikan
+    // Di luar try: tidak adanya SHA-256 di lingkungan ini bukan tanda PDF rusak
     const subtle=(typeof crypto!=='undefined'&&crypto.subtle)||require('crypto').webcrypto.subtle;
-    let sha='';
-    try{
-      const s=atob(id.map(k=>b[k].d).join('')),u=new Uint8Array(s.length);
+    let s='',sah=false;
+    try{s=atob(id.map(k=>b[k].d).join(''));}catch(e){}
+    if(!x.sha)sah=_cdPdfUtuh(s);
+    else if(s){
+      const u=new Uint8Array(s.length);
       for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
-      sha=[...new Uint8Array(await subtle.digest('SHA-256',u))].map(n=>n.toString(16).padStart(2,'0')).join('');
-    }catch(e){sha='';}
-    if(sha!==x.sha)rusak.push({id,label:x.label});
+      sah=[...new Uint8Array(await subtle.digest('SHA-256',u))].map(n=>n.toString(16).padStart(2,'0')).join('')===x.sha;
+    }
+    if(!sah)rusak.push({id,label:x.label});
   }
   return rusak;
 }
@@ -111,9 +131,16 @@ function _cdSidikBagian(c){
   const s={};[...CADANGAN_UTAMA,...CADANGAN_LAIN].forEach(k=>{if(c[k]!==undefined)s[k]=_cdSidik(_cdKanon(c[k]));});
   return s;
 }
+// PO/invoice yang ada di data aktif sekaligus arsip: totalnya terhitung dua kali
+const _cdDobel=c=>[].concat(...['po','invv','invd'].map(k=>{
+  const id=new Set((c[k]||[]).map(x=>x.id));
+  return[].concat(...Object.values(c.arsip||{}).map(a=>(a[k]||[]).filter(x=>id.has(x.id))));
+}));
 function _cdManifest(c,{terlindungi,hilang,dikecualikan,luar}={}){
   hilang=hilang||[];luar=luar||[];
-  return{versi:1,cakupan:terlindungi?'terlindungi':'biasa',lengkap:!hilang.length&&!luar.length,total:_cdTotal(c),
+  const dobel=_cdDobel(c).map(x=>x.no||x.id);
+  const masalah=dobel.length?['Tidak konsisten — tercatat di data aktif sekaligus arsip, sehingga totalnya terhitung dua kali: '+dobel.slice(0,10).join(', ')+(dobel.length>10?', … ('+dobel.length+' total)':'')+'. Arsipkan lagi periodenya, lalu buat backup baru.']:[];
+  return{versi:1,cakupan:terlindungi?'terlindungi':'biasa',lengkap:!hilang.length&&!luar.length&&!masalah.length,masalah,total:_cdTotal(c),
     sidik:_cdSidikBagian(c),sidik_berkas:Object.fromEntries(Object.entries(c.berkas||{}).map(([k,x])=>[k,_cdSidik(_cdKanon(x))])),
     hilang,dikecualikan:dikecualikan||[],
     tidak_termasuk:[...luar,...CADANGAN_LUAR,...(terlindungi?[]:[CADANGAN_LUAR_BIASA])]};
@@ -125,7 +152,6 @@ async function _cdPar(a,fn){
   await Promise.all([...Array(Math.min(6,a.length))].map(async()=>{while(i<a.length){const k=i++;out[k]=await fn(a[k],k);}}));
   return out;
 }
-const _cdDobel=c=>{const id=new Set((c.po||[]).map(p=>p.id));return[].concat(...Object.values(c.arsip||{}).map(a=>(a.po||[]).filter(p=>id.has(p.id))));};
 async function _cdBacaDokumen(server,baca,opsi){
   const c={},hilang=[],luar=[],ada=opsi.daftar?await opsi.daftar('sims'):[];
   const berawalan=a=>ada.filter(id=>id.startsWith(a)).map(id=>id.slice(a.length));
@@ -169,7 +195,9 @@ async function buatCadangan(baca,opsi){
   opsi=opsi||{};const lapor=opsi.lapor||(()=>{});
   let r,server;
   // Pengarsipan memindah PO antar-dokumen. Diulang kalau data utama berubah selama
-  // dibaca, atau ada PO yang tertangkap di dua tempat.
+  // dibaca, atau ada PO/invoice yang tertangkap di dua tempat. Kalau tetap di dua
+  // tempat, datanya memang begitu di server: backup dibuat tetapi _cdManifest
+  // menandainya tidak lengkap beserta penyebabnya.
   for(let ke=1;;ke++){
     lapor('membaca data');
     server=await baca('sims','data');
@@ -235,7 +263,8 @@ function _cdPeriksa(c){
   });
   if(galat.length)return hasil;
   // Relasi di luar data utama
-  if(!M.lengkap)ingat.push('Backup ini TIDAK lengkap. '+(M.hilang.length?'Tidak terbaca saat dibuat: '+M.hilang.slice(0,8).map(x=>x.kunci+' ('+x.dipakai+')').join(', ')+(M.hilang.length>8?', … ('+M.hilang.length+' total)':'')+'.':'Lihat daftar yang tidak termasuk.'));
+  const dobel=_cdDobel(c);
+  if(!M.lengkap)ingat.push('Backup ini TIDAK lengkap. '+(dobel.length&&!M.hilang.length?'Isinya tidak konsisten.':M.hilang.length?'Tidak terbaca saat dibuat: '+M.hilang.slice(0,8).map(x=>x.kunci+' ('+x.dipakai+')').join(', ')+(M.hilang.length>8?', … ('+M.hilang.length+' total)':'')+'.':'Lihat daftar yang tidak termasuk.'));
   Object.entries(c.arsip||{}).forEach(([p,a])=>{
     const id=new Set((a.po||[]).map(x=>x.id)),putus=[...(a.invv||[]),...(a.invd||[])].filter(x=>!id.has(x.po_id));
     if(putus.length)ingat.push('Arsip '+p+': invoice tanpa PO di arsip yang sama: '+putus.slice(0,5).map(x=>x.no||x.id).join(', ')+'.');
@@ -243,8 +272,7 @@ function _cdPeriksa(c){
     if(!i)ingat.push('Arsip '+p+' tidak tercatat di indeks arsip.');
     else if([['po_cnt','po'],['invv_cnt','invv'],['invd_cnt','invd']].some(([n,k])=>i[n]!==undefined&&i[n]!==(a[k]||[]).length))ingat.push('Arsip '+p+': jumlah isi berbeda dengan indeks arsip.');
   });
-  const dobel=_cdDobel(c);
-  if(dobel.length)ingat.push('PO aktif yang juga masih ada di dokumen arsip: '+dobel.slice(0,5).map(p=>p.no||p.id).join(', ')+'.');
+  if(dobel.length)ingat.push('PO/invoice aktif yang juga masih ada di dokumen arsip (terhitung dua kali): '+dobel.slice(0,5).map(p=>p.no||p.id).join(', ')+'.');
   if(c.kopra)((c.kopra.utama.batches_idx)||[]).forEach(b=>{
     const x=(c.kopra.batch||{})[b.id];if(!x)return; // sudah tercatat di hilang
     if((x.rows||[]).reduce((s,r)=>s+(Number(r.nominal)||0),0)!==(b.total||0))ingat.push('Batch Kopra '+(b.file||b.id)+': total baris berbeda dengan indeksnya.');
@@ -309,9 +337,9 @@ async function backupData(){
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);
     localStorage.setItem('sims_last_backup',new Date().toISOString());
     showToast('Backup '+(M.lengkap?'':'TIDAK lengkap ')+'didownload: '+(T.aktif.po+T.arsip.po)+' PO, '+T.berkas+' berkas, '+T.kopra.batch+' batch Kopra, '+T.bgn_hari+' hari BGN',!M.lengkap);
-    if(!M.lengkap)alert('Backup ini TIDAK lengkap.\n\n'+[...M.hilang.slice(0,10).map(x=>'• '+x.kunci+' — '+x.dipakai),...M.tidak_termasuk.slice(0,1).filter(x=>!CADANGAN_LUAR.includes(x)).map(x=>'• '+x)].join('\n')+(M.hilang.length>10?'\n… dan '+(M.hilang.length-10)+' lainnya (daftar penuh ada di manifest)':''));
+    if(!M.lengkap)alert('Backup ini TIDAK lengkap.\n\n'+[...M.masalah.map(x=>'• '+x),...M.hilang.slice(0,10).map(x=>'• '+x.kunci+' — '+x.dipakai),...M.tidak_termasuk.slice(0,1).filter(x=>!CADANGAN_LUAR.includes(x)).map(x=>'• '+x)].join('\n')+(M.hilang.length>10?'\n… dan '+(M.hilang.length-10)+' lainnya (daftar penuh ada di manifest)':''));
   }catch(e){
     console.error('[SIMS] backup:',e);showToast('Backup gagal: '+e.message,true);
   }finally{_cdJalan=false;_setSaveStatus(_dirty.size?'⟳ Belum tersimpan':'✓ Tersimpan','var(--t3)');}
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={CADANGAN_UTAMA,buatCadangan,_cdPeriksa,_cdPdfRusak,_cdDokumenLain,_cdGabungPeka,_cdKanon,_cdSidik,_cdTotal,_cdManifest};
+if(typeof module!=='undefined'&&module.exports)module.exports={CADANGAN_UTAMA,buatCadangan,_cdPeriksa,_cdPdfRusak,_cdLampiranSah,_cdDokumenLain,_cdGabungPeka,_cdKanon,_cdSidik,_cdTotal,_cdManifest};

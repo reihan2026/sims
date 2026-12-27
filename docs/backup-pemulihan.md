@@ -47,14 +47,19 @@ Firestore rules bukan bagian dari Firestore; simpan salinan rules terpisah
 ## Manifest
 
 `manifest` (versi 1) memuat cakupan, `lengkap`, total (jumlah dan nilai), sidik tiap
-bagian dan berkas, serta tiga daftar:
+bagian dan berkas, serta empat daftar:
 
+- `masalah`: PO/invoice yang tercatat di data aktif sekaligus arsip, sehingga total
+  terhitung dua kali. Pembacaan diulang tiga kali; kalau tetap ganda, backup dibuat
+  tetapi `lengkap: false`. Arsipkan lagi periodenya, lalu buat backup baru;
 - `hilang`: dirujuk data tetapi tidak terbaca di server atau isinya rusak;
 - `dikecualikan`: paraf/PDF bertanda tangan yang dirujuk tetapi sengaja tidak dibawa;
 - `tidak_termasuk`: penjelasan cakupan.
 
-Semua dibaca dari server; lampiran di cache browser tidak dipakai. PDF BGN dicocokkan
-dengan SHA-256 di metadatanya. `lengkap: false` membuat nama file memuat
+Semua dibaca dari server; lampiran di cache browser tidak dipakai. Lampiran harus berupa
+data URL base64 yang isinya memang PNG/JPG/GIF/WebP/PDF; PNG dan PDF juga tidak boleh
+terpotong. Jenis lain (mis. HEIC) hanya dicek base64-nya. PDF BGN dicocokkan dengan
+SHA-256 di metadatanya. `lengkap: false` membuat nama file memuat
 `TIDAK-LENGKAP`. Sidik manifest mendeteksi kerusakan, bukan pemalsuan; backup
 terlindungi menolak keduanya.
 
@@ -68,6 +73,17 @@ tidak diubah di server.
 3. Data utama ditulis sekaligus dan diverifikasi.
 4. Arsip, data Kopra, dan lampiran yang isinya berbeda disamakan.
 5. Dokumen BGN: hanya hari/PDF yang hilang diisi. Hari yang sudah ada tidak ditimpa.
+6. Semua berkas yang dirujuk hasil akhir di server diperiksa ada dan utuh, termasuk yang
+   dipertahankan (SHA-256 untuk PDF BGN). Hanya untuk backup versi 9.
+
+Kalau langkah 5–6 menemukan kekurangan, hasilnya "pemulihan BELUM LENGKAP" beserta
+daftarnya, dan halaman tidak dimuat ulang sendiri. Berkas rusak di server tidak ditimpa:
+
+- PDF BGN rusak atau hilang: unggah ulang di halaman Dokumen BGN (menjadi versi baru dan
+  perlu persetujuan baru), atau ambil PDF lama dari backup terlindungi yang dipulihkan
+  ke database uji;
+- paraf atau lampiran: unggah ulang di halaman asalnya;
+- hari BGN yang berbeda dengan backup: periksa; versi di server yang dipakai.
 
 Gagal sebelum langkah 3 selesai: arsip dan lampiran lama belum tersentuh. Gagal di
 langkah 4: halaman tetap terkunci dan "Coba lagi" melanjutkan tanpa menulis ulang
@@ -200,12 +216,16 @@ node --test tests/cadangan.test.js tests/restore.test.js tests/pembayaran/pembay
 ```
 
 Fixture: satu PO aktif + nota, satu PO arsip + lampiran, satu batch Kopra, satu hari
-BGN dengan empat PDF. Database-nya tiruan di memori.
+BGN dengan empat PDF dan versi bertanda tangannya. PNG dan PDF-nya sintetis tetapi
+berformat sah; tes membukanya lagi setelah pemulihan. Database-nya tiruan di memori.
+
+Hasil untuk revisi terakhir (validasi lampiran, backup ganda, pemeriksaan berkas akhir).
+Hasil 26 lulus dan `LULUS 40/40` di `docs/backup-validation.md` berasal dari commit
+157939b, sebelum revisi ini.
 
 | Pemeriksaan | Hasil |
 |---|---|
 | Tes otomatis di atas | belum dijalankan; penulis kode tidak punya terminal |
-| `tests/restore-ui.html?bukti=1` | belum dijalankan; harapan `LULUS 40/40` |
-| Tombol ⬇ Backup di browser nyata | belum dijalankan |
+| `tests/restore-ui.html?bukti=1` (termasuk tombol ⬇ Backup dan pembukaan PNG/PDF) | belum dijalankan; harapan `LULUS 56/56` |
 | Pemulihan ke emulator Firestore | belum dijalankan |
 | Backup terjadwal di produksi | **belum dipasang** |

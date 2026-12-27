@@ -9,7 +9,9 @@
 // - sesudah data utama terverifikasi: arsip, Kopra, dan lampiran yang isinya beda.
 //   Jadi kegagalan sebelum itu tidak mengganti dokumen yang masih dipakai;
 // - Dokumen BGN hanya mengisi hari/PDF yang hilang, tidak menimpa persetujuan.
-//   Yang ditolak rules dilaporkan dan dipulihkan lewat tools/backup.
+//   Yang ditolak rules dilaporkan dan dipulihkan lewat tools/backup;
+// - terakhir, semua berkas yang dirujuk hasil akhir di server diperiksa ada dan utuh.
+//   Ada yang kurang = "belum lengkap", bukan sukses.
 //
 // Aman diulang:
 // - akons_* ditulis dengan `prev` = baris milik kons_ver yang sedang dipakai
@@ -303,7 +305,9 @@ function _rsBuka(teks,namaFile){
   let data,hasil;
   try{data=JSON.parse(teks);}catch(e){hasil={galat:['File JSON rusak atau tidak lengkap: '+e.message],ingat:[],akons:[],logLama:[]};}
   if(!hasil)hasil=_rsPeriksa(data,_cache);
-  _rsJob={data,hasil,file:namaFile||'',sidik:_rsSidik(teks),utama:'aman',jalan:false,sukses:false,pesan:null,dok:{},beres:new Set(),lain:[],lewati:[]};
+  _rsJob={data,hasil,file:namaFile||'',sidik:_rsSidik(teks),utama:'aman',jalan:false,
+    selesai:false,sukses:false, // selesai = tidak ada lagi yang bisa ditulis; sukses = selesai DAN lengkap
+pesan:null,dok:{},beres:new Set(),lain:[],lewati:[]};
   _rsRender();
 }
 function _rsHitung(k,v){
@@ -331,7 +335,7 @@ function _rsRender(){
     h+=`<div class="r2" style="margin-bottom:6px">
       <div class="fg"><span class="lbl">Tanggal backup</span><div style="font-size:13px">${_acEsc(tgl)}</div></div>
       <div class="fg"><span class="lbl">File / versi</span><div style="font-size:13px;overflow-wrap:anywhere">${_acEsc(j.file||'—')} · ${d.ver===undefined?'tanpa versi':'v'+_acEsc(d.ver)}</div></div></div>`;
-    if(!j.sukses)h+=_rsKotak('ingat','<strong>Data sekarang akan digantikan isi backup.</strong> Perubahan setelah tanggal backup hilang dari data aktif, termasuk log terbaru. Download backup terbaru dulu dan pastikan tidak ada pengguna lain yang sedang mengedit.');
+    if(!j.selesai)h+=_rsKotak('ingat','<strong>Data sekarang akan digantikan isi backup.</strong> Perubahan setelah tanggal backup hilang dari data aktif, termasuk log terbaru. Download backup terbaru dulu dan pastikan tidak ada pengguna lain yang sedang mengedit.');
     if(ingat.length)h+=_rsKotak('ingat','<strong>Perlu diperhatikan</strong>'+_rsDaftar(ingat));
     const brs=Object.entries(RESTORE_BIDANG).map(([k,[label]])=>`<tr><td>${label}</td><td class="num">${d[k]===undefined?'<span style="color:var(--t3);font-family:var(--sn)">tidak ada — data sekarang dipertahankan</span>':_acEsc(_rsHitung(k,d[k]))}</td><td class="num">${_acEsc(_rsHitung(k,j.kini?j.kini[k]:_cache[k]))}</td></tr>`).join('');
     const nLog=j.hasil.logLama.reduce((n,x)=>n+x[1].length,0);
@@ -352,10 +356,10 @@ function _rsRender(){
   document.getElementById('restore-body').innerHTML=h;
   const tak=j.utama!=='aman'; // data utama sudah atau mungkin sudah berganti
   const tampil=(id,ya)=>{document.getElementById(id).style.display=ya?'':'none';};
-  tampil('restore-tutup',!j.jalan&&!j.sukses&&!tak);
-  tampil('restore-batal',!j.jalan&&!j.sukses&&!tak);
-  tampil('restore-muat',!j.jalan&&(j.sukses||tak));
-  tampil('restore-jalan',sah&&!j.sukses);
+  tampil('restore-tutup',!j.jalan&&!j.selesai&&!tak);
+  tampil('restore-batal',!j.jalan&&!j.selesai&&!tak);
+  tampil('restore-muat',!j.jalan&&(j.selesai||tak));
+  tampil('restore-jalan',sah&&!j.selesai);
   const b=document.getElementById('restore-jalan');
   b.disabled=j.jalan;b.textContent=j.jalan?'Memulihkan...':j.dicoba?'Coba lagi':'Ganti data dengan backup ini';
   openModal('modal-restore');
@@ -363,7 +367,7 @@ function _rsRender(){
 }
 function batalRestore(){
   // Bukan _restoreLock: kunci bisa masih menunggu transaksi lama setelah restore gagal
-  if(_rsJob&&(_rsJob.jalan||_rsJob.sukses||_rsJob.utama!=='aman'))return;
+  if(_rsJob&&(_rsJob.jalan||_rsJob.selesai||_rsJob.utama!=='aman'))return;
   closeModal('modal-restore');_rsJob=null;
 }
 
@@ -503,17 +507,48 @@ async function _rsEksekusiLain(job,lapor){
       belum.push((h==='setting'?'Setting Dokumen BGN':'Dokumen BGN '+_cdIso(h))+' ditolak Firestore rules. Pulihkan lewat tools/backup (docs/backup-pemulihan.md).');
     }
   }
-  if(_rsV9(job.data)){
-    lapor('Memeriksa rujukan berkas...');
-    const M=job.data.manifest;
-    for(const x of [...M.dikecualikan,...M.hilang]){
-      if(x.kunci.includes('/')||x.kunci==='server')continue;
-      // Hari BGN yang tidak ditulis restore memakai berkas server yang sudah ada
-      const h=(x.kunci.match(/^bgn_(\d{8})_/)||[])[1];
-      if(h&&(job.dok['sims/bgn_h_'+h]||{}).status!=='terverifikasi')continue;
-      if(!(await _rsBaca(x.kunci,'sims_files')))belum.push(x.dipakai+': berkas '+x.kunci+' tidak ada di backup maupun di server.');
-    }
+  const beda=[...bgn.keys()].filter(h=>(job.dok['sims/bgn_h_'+h]||{}).status==='dibiarkan');
+  if(beda.length)belum.push('Dokumen BGN yang sudah ada di server berbeda dengan backup dan dipertahankan: '+beda.map(_cdIso).join(', ')+'.');
+  if(_rsV9(job.data))belum.push(...await _rsPeriksaBerkas(job,lapor));
+  return belum;
+}
+// Setiap berkas yang dirujuk HASIL AKHIR di server (bukan isi backup) harus ada dan
+// utuh, termasuk yang dipertahankan. Hanya membaca: yang rusak dilaporkan, tidak
+// ditimpa, karena bisa terikat persetujuan BGN.
+async function _rsPeriksaBerkas(job,lapor){
+  lapor('Memeriksa berkas di server...');
+  const belum=[],M=job.data.manifest,B=job.data.berkas||{},A=job.data.arsip||{},hariBackup=(job.data.bgn||{}).hari||{};
+  const utama=(await _rsBaca('data'))||{},c={...utama,arsip:{},bgn:{hari:{}},berkas:{}};
+  for(const p of new Set([...Object.keys(A),...Object.keys(utama.arsip_ringkas||{}),...(utama.arsip_idx||[]).map(a=>a.periode)])){
+    const x=A[p]||await _rsBaca(p,'sims_arsip'); // yang dari backup sudah diverifikasi saat ditulis
+    if(x)c.arsip[p]=x;else belum.push('Arsip PO '+p+' tidak ada di backup maupun di server.');
   }
+  const hari=new Set(Object.keys(hariBackup));
+  for(const x of M.hilang.filter(_rsObj)){
+    const id=(/^sims\/(.+)$/.exec(x.kunci)||[])[1],h=(/^bgn_h_(\d{8})$/.exec(id||'')||[])[1];
+    if(h)hari.add(h);
+    if(id&&!(await _rsBaca(id)))belum.push(x.dipakai+': dokumen '+x.kunci+' tidak ada di backup maupun di server.');
+  }
+  for(const h of hari){const x=await _rsBaca('bgn_h_'+h);if(x)c.bgn.hari[h]=x;} // yang ditolak rules sudah dilaporkan
+  const rujukan=_cdRujukan(c);let n=0,galat=null;
+  await _cdPar(rujukan,async r=>{
+    if(galat)return; // dilempar setelah semua berhenti, supaya lapor() tidak menimpa pesan gagal
+    // Isi yang baru ditulis/dicocokkan sudah terbukti sama dengan backup
+    let isi=['sama','terverifikasi'].includes((job.dok['sims_files/'+r.id]||{}).status)?B[r.id]:null;
+    if(!isi)try{isi=await _rsBaca(r.id,'sims_files');}
+    catch(e){
+      if(e.code==='permission-denied')belum.push(r.dipakai+': berkas '+r.id+' tidak boleh dibaca akun ini, jadi belum diperiksa.');
+      else galat=e;
+      return;
+    }
+    if(!isi&&typeof utama['file_'+r.id]==='string')isi={data:utama['file_'+r.id]}; // lampiran lama
+    if(isi&&_cdBerkasSah(r,isi))c.berkas[r.id]=isi;
+    else if(isi)belum.push(r.dipakai+': isi berkas '+r.id+' di server rusak.');
+    else if(!r.opsional)belum.push(r.dipakai+': berkas '+r.id+' tidak ada di '+(B[r.id]?'server.':'backup maupun di server.'));
+    lapor('Memeriksa berkas di server '+(++n)+'/'+rujukan.length+'...');
+  });
+  if(galat)throw galat;
+  (await _cdPdfRusak(c)).forEach(x=>belum.push(x.label+': isi PDF di server rusak atau tidak cocok dengan SHA-256-nya, tidak ditimpa ('+x.id.join(', ')+').'));
   return belum;
 }
 // Entri log yang sama dipakai sampai restore file ini sukses, termasuk kalau
@@ -624,7 +659,7 @@ function _rsBukaKunci(){
 }
 async function jalankanRestore(){
   const job=_rsJob;
-  if(!job||job.jalan||job.sukses||job.hasil.galat.length)return;
+  if(!job||job.jalan||job.selesai||job.hasil.galat.length)return;
   job.jalan=true;job.dicoba=true;
   const lapor=t=>{job.pesan={jenis:'info',judul:t,isi:'Jangan tutup halaman ini.'};_rsRender();};
   try{
@@ -634,14 +669,14 @@ async function jalankanRestore(){
     // pengguna lain mungkin sudah menyimpan di atasnya.
     if(job.utama!=='terverifikasi')await _rsEksekusi(job,lapor);
     const belum=await _rsEksekusiLain(job,lapor);
-    job.jalan=false;job.sukses=true;
+    job.jalan=false;job.selesai=true;job.sukses=!belum.length;
     _rsTutupTab();
     try{localStorage.removeItem(RESTORE_JOB_KEY);}catch(e){}
     if(belum.length){ // tidak memuat ulang sendiri supaya daftarnya sempat dibaca
-      job.pesan={jenis:'ingat',judul:'Restore berhasil dan sudah diverifikasi di server, tetapi ada yang perlu ditangani.',isi:'Catat daftar ini sebelum memuat ulang halaman.',daftar:belum};
+      job.pesan={jenis:'ingat',judul:'Data utama sudah dipulihkan dan diverifikasi, tetapi pemulihan BELUM LENGKAP.',isi:'Catat daftar ini sebelum memuat ulang halaman. Cara menanganinya ada di docs/backup-pemulihan.md.',daftar:belum};
       _rsRender();return;
     }
-    job.pesan={jenis:'ok',judul:'Restore berhasil dan sudah diverifikasi di server.',isi:'Memuat ulang halaman...'};
+    job.pesan={jenis:'ok',judul:'Restore berhasil dan sudah diverifikasi di server.',isi:(_rsV9(job.data)?'':'Backup versi lama tidak membawa lampiran, jadi lampiran tidak diperiksa. ')+'Memuat ulang halaman...'};
     _rsRender();
     setTimeout(_rsMuatUlang,_rsJedaMuat);
   }catch(e){

@@ -8,14 +8,48 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const vm=require('node:vm');
+const zlib=require('node:zlib');
+const kripto=require('node:crypto');
 const ALAT=require('../tools/backup/sims-backup.js');
 const C=require('../js/cadangan.js');
 
 const akar=path.join(__dirname,'..'),src=f=>fs.readFileSync(path.join(akar,f),'utf8');
 const tidur=ms=>new Promise(r=>setTimeout(r,ms));
 const klon=x=>JSON.parse(JSON.stringify(x));
-const PALSU=new Function(src('tests/firestore-palsu.js')+';return{buatFirestorePalsu,serverLengkapSintetis,serverSintetis};')();
+const PALSU=new Function(src('tests/firestore-palsu.js')+';return{buatFirestorePalsu,serverLengkapSintetis,serverSintetis,pngSintetis,pdfSintetis,sha256Sintetis};')();
 const sama=(a,b,pesan)=>assert.equal(C._cdKanon(a),C._cdKanon(b),pesan);
+const LPDH='bgn_'+PALSU.serverLengkapSintetis().bgn_h_20260105.docs.lpdh.key; // + '_0' / '_1'
+
+// Pembuka berkas mandiri: gagal kalau strukturnya tidak benar-benar bisa dibaca.
+function bukaPng(url){
+  const b=Buffer.from(url.split(',')[1],'base64');assert.equal(b.toString('latin1',0,8),'\x89PNG\r\n\x1a\n');
+  let i=8,lebar=0,idat=[],akhir=false;
+  while(i<b.length){
+    const n=b.readUInt32BE(i),jenis=b.toString('latin1',i+4,i+8),isi=b.subarray(i+8,i+8+n);
+    if(zlib.crc32)assert.equal(b.readUInt32BE(i+8+n),zlib.crc32(b.subarray(i+4,i+8+n)),'CRC '+jenis);
+    if(jenis==='IHDR')lebar=isi.readUInt32BE(0);if(jenis==='IDAT')idat.push(isi);if(jenis==='IEND')akhir=true;
+    i+=12+n;
+  }
+  assert.ok(akhir);assert.equal(zlib.inflateSync(Buffer.concat(idat)).length,lebar*(lebar*3+1));
+}
+function bukaPdf(biner){ // mengikuti startxref → xref → objek, lalu mengembalikan teks halaman
+  const x=Number(/startxref\n(\d+)\n%%EOF\n$/.exec(biner)[1]);assert.equal(biner.slice(x,x+4),'xref');
+  const baris=biner.slice(x).split('\n').slice(3,8);
+  baris.forEach((l,i)=>assert.ok(biner.slice(Number(l.slice(0,10))).startsWith((i+1)+' 0 obj'),'objek '+(i+1)));
+  const m=/<<\/Length (\d+)>>\nstream\n/.exec(biner),mulai=m.index+m[0].length;
+  assert.equal(biner.substr(mulai+Number(m[1]),10),'\nendstream');
+  return/\((.*)\) Tj/.exec(biner.substr(mulai,Number(m[1])))[1];
+}
+// Semua lampiran dan PDF di peta {sims_files/id: isi} dibuka satu per satu
+function bukaSemua(dok,hari){
+  ['nota_I1','invv_V1','kop_M1'].forEach(id=>bukaPng(dok['sims_files/'+id].data));
+  assert.equal(bukaPdf(Buffer.from(dok['sims_files/invv_VX'].data.split(',')[1],'base64').toString('latin1')),'INV-V-002 sintetis');
+  Object.entries(hari.docs).forEach(([j,x])=>{
+    const biner=Buffer.from([0,1].map(i=>dok['sims_files/bgn_'+x.key+'_'+i].d).join(''),'base64').toString('latin1');
+    assert.equal(bukaPdf(biner),'BGN '+j+' 2026-01-05');
+    assert.equal(kripto.createHash('sha256').update(biner,'latin1').digest('hex'),x.sha);
+  });
+}
 
 async function siapkan(awal,uid='uji'){
   const el={},simpan=new Map(),unduhan=[],dialog=[];
@@ -70,8 +104,10 @@ test('backup biasa memuat semua bagian dari server, bukan dari cache browser',as
 });
 
 test('backup biasa tidak memuat rahasia, paraf, atau tanda tangan, dan menyebutkannya',async()=>{
-  const u=await siapkan(lengkap()),c=await u.backup(),teks=JSON.stringify(c);
-  assert.doesNotMatch(teks,/RAHASIA|TTD-PRIBADI|aGVsbG8gd29ybGQ/);
+  const s=lengkap(),u=await siapkan(s),c=await u.backup(),teks=JSON.stringify(c);
+  assert.doesNotMatch(teks,/RAHASIA/);
+  assert.equal(teks.includes(s.bgn_ttd_uji.png.split(',')[1]),false,'gambar tanda tangan/paraf');
+  Object.keys(s).filter(k=>/_ttd_\d+$/.test(k)).forEach(k=>assert.equal(teks.includes(s[k].d),false,k));
   assert.equal(c.kopra.utama.settings.tab,'Monitoring VA');assert.equal(c.bgn.cfg.settings.nama_ttd,'Pemilik Uji');
   assert.deepEqual(c.manifest.dikecualikan.map(x=>x.kunci).sort(),
     ['bgn_20260105_kuitansi_v1_ttd_0','bgn_20260105_lpdh_v1_ttd_0','bgn_20260105_spm_bb_v1_ttd_0','bgn_20260105_spm_ops_v1_ttd_0','paraf_M1']);
@@ -85,13 +121,43 @@ test('akun selain pemilik Kopra tidak mengekspor data Kopra',async()=>{
 });
 
 test('berkas hilang atau rusak dicatat, bukan dianggap ada',async()=>{
-  const s=lengkap(),pdf='bgn_20260105_lpdh_v1_ba7816bf8f01_1';
+  const s=lengkap(),pdf=LPDH+'_1';
   delete s['sims_files/invv_VX'];delete s['sims_arsip/2026-01'].arsip_at;s['sims_files/'+pdf].d='XX';
   const u=await siapkan(s),c=await u.backup();
   assert.equal(c.manifest.lengkap,false);
-  assert.deepEqual(c.manifest.hilang.map(x=>x.kunci).sort(),['bgn_20260105_lpdh_v1_ba7816bf8f01_0',pdf,'invv_VX']);
+  assert.deepEqual(c.manifest.hilang.map(x=>x.kunci).sort(),[LPDH+'_0',pdf,'invv_VX']);
   assert.match(c.manifest.hilang.find(x=>x.kunci==='invv_VX').dipakai,/INV-V-002/);
   assert.equal(c.berkas[pdf],undefined);
+  u.buka(c);assert.deepEqual(u.galat(),[]);assert.match(u.body(),/TIDAK lengkap/);
+});
+
+test('fixture PNG/PDF sintetis benar-benar bisa dibuka dan SHA-256-nya benar',()=>{
+  const s=lengkap();bukaSemua(s,s.bgn_h_20260105);
+  ['','abc','x'.repeat(55),'x'.repeat(64),PALSU.pdfSintetis('uji')].forEach(t=>
+    assert.equal(PALSU.sha256Sintetis(t),kripto.createHash('sha256').update(t,'latin1').digest('hex')));
+});
+
+test('lampiran yang bukan berkas valid ditolak',async()=>{
+  const png=PALSU.pngSintetis(9,9,9),pdf='data:application/pdf;base64,'+btoa(PALSU.pdfSintetis('uji')),jpg=btoa('\xff\xd8\xff\xe0isi uji..');
+  const sah=[png,pdf,'data:image/jpeg;base64,'+jpg,'data:image/png;base64,'+jpg,'data:image/heic;base64,AAAA','data:application/pdf;name=a.pdf;base64,'+pdf.split(',')[1]];
+  const salah=['data:broken','data:','data:image/png;base64,','data:image/png;base64,####','data:image/png,abc',png.slice(0,-1),
+    'data:image/png;base64,'+btoa('bukan gambar'),'data:application/pdf;base64,'+btoa('hello world!'),png.replace('image/png','application/pdf'),
+    'data:application/pdf;base64,'+btoa(PALSU.pdfSintetis('uji').slice(0,300)),'data:image/png;base64,'+btoa(atob(png.split(',')[1]).slice(0,60)),null,{}];
+  sah.forEach(x=>assert.equal(C._cdLampiranSah(x),true,x.slice(0,40)));
+  salah.forEach(x=>assert.equal(C._cdLampiranSah(x),false,String(x).slice(0,40)));
+  const s=lengkap();s['sims_files/invv_V1'].data='data:broken';
+  const c=await (await siapkan(s)).backup();
+  assert.equal(c.manifest.lengkap,false);assert.equal(c.berkas.invv_V1,undefined);
+  assert.deepEqual(c.manifest.hilang.map(x=>x.kunci),['invv_V1']);assert.match(c.manifest.hilang[0].dipakai,/isi tidak sah/);
+});
+
+test('PO yang tetap ada di data aktif dan arsip: backup ditandai tidak lengkap beserta penyebabnya',async()=>{
+  const s=lengkap();s['sims_arsip/2026-01'].po.push(s.data.po[0]);
+  const u=await siapkan(s),c=await u.backup();
+  assert.equal(c.manifest.lengkap,false);assert.deepEqual(c.manifest.hilang,[]);assert.match(c.manifest.masalah[0],/aktif sekaligus arsip.*PO-UJI-1/);
+  u.js('var _asliBuat=buatCadangan;buatCadangan=(b,o)=>_asliBuat(b,{...o,jeda:0});');
+  await u.js('backupData()');
+  assert.match(u.unduhan[0],/TIDAK-LENGKAP/);assert.match(u.dialog[0],/PO-UJI-1/);
   u.buka(c);assert.deepEqual(u.galat(),[]);assert.match(u.body(),/TIDAK lengkap/);
 });
 
@@ -136,7 +202,7 @@ test('backup yang diubah atau terpotong ditolak sebelum ada penulisan',async t=>
   });
   await t.test('PDF yang tidak cocok SHA-256',async()=>{
     const u=await siapkan(PALSU.serverSintetis()),c=klon(asli);
-    c.berkas.bgn_20260105_lpdh_v1_ba7816bf8f01_1.d='XX';segel(c);u.buka(c);await u.jalan();
+    c.berkas[LPDH+'_1'].d='XX';segel(c);u.buka(c);await u.jalan();
     assert.match(u.body(),/tidak cocok dengan sidiknya: BGN 2026-01-05 lpdh/);assert.deepEqual(u.tulis(),[]);
   });
 });
@@ -145,8 +211,10 @@ test('restore ke server kosong: total, relasi, dan berkas kembali; yang tidak di
   const c=await (await siapkan(lengkap())).backup(),u=await siapkan({});
   u.buka(c);assert.deepEqual(u.galat(),[]);assert.match(u.body(),/Arsip PO/);
   await u.jalan();await tidur(20);
-  assert.equal(u.js('_rsJob.sukses'),true,u.body());
+  assert.equal(u.js('_rsJob.selesai'),true,u.body());
+  assert.equal(u.js('_rsJob.sukses'),false,'paraf dan PDF bertanda tangan belum ada');assert.match(u.body(),/BELUM LENGKAP/);
   assert.equal(u.js('muatUlang'),0,'daftar yang perlu ditangani harus sempat dibaca');
+  bukaSemua(u.isi(),u.dok('bgn_h_20260105'));
   assert.match(u.body(),/paraf_M1 tidak ada di backup maupun di server/);assert.match(u.body(),/bgn_20260105_lpdh_v1_ttd_0/);
   const v=await siapkan(u.isi()),h=await v.backup();
   sama(h.manifest.total,c.manifest.total);sama(h.manifest.sidik_berkas,c.manifest.sidik_berkas);
@@ -180,24 +248,60 @@ test('arsip gagal setelah data utama: tetap terkunci, retry tidak menulis ulang 
   assert.equal(u.js('_restoreLock'),'jalan');assert.equal(u.el['restore-muat'].style.display,'');assert.equal(u.el['restore-batal'].style.display,'none');
   await assert.rejects(u.js(`saveFile('x','data:x')`),/Restore/);
   u.palsu.saatSet=null;await u.jalan();
-  assert.equal(u.js('_rsJob.sukses'),true,u.body());
+  assert.equal(u.js('_rsJob.selesai'),true,u.body());
   assert.equal(u.tulis().filter(id=>id==='data').length,1);sama(u.dok('sims_arsip/2026-01'),c.arsip['2026-01']);
 });
 
 test('BGN: hari yang ada tidak ditimpa, penolakan rules dilaporkan tanpa menggagalkan restore',async()=>{
   const c=await (await siapkan(lengkap())).backup(),s=lengkap();s.bgn_h_20260105.status='Ditolak';
   const u=await siapkan(s);u.buka(c);await u.jalan();
-  assert.equal(u.dok('bgn_h_20260105').status,'Ditolak');assert.equal(u.js('_rsJob.sukses'),true);
+  assert.equal(u.dok('bgn_h_20260105').status,'Ditolak');assert.equal(u.js('_rsJob.selesai'),true);
+  assert.match(u.body(),/berbeda dengan backup dan dipertahankan: 2026-01-05/);
   const v=await siapkan(PALSU.serverSintetis());v.palsu.saatSet=id=>/^bgn_h_/.test(id)?'tolak':undefined;
   v.buka(c);await v.jalan();
-  assert.equal(v.js('_rsJob.sukses'),true,v.body());assert.match(v.body(),/Dokumen BGN 2026-01-05 ditolak Firestore rules/);
+  assert.equal(v.js('_rsJob.selesai'),true,v.body());assert.match(v.body(),/Dokumen BGN 2026-01-05 ditolak Firestore rules/);
   assert.equal(v.dok('bgn_idx'),undefined,'indeks tidak menunjuk hari yang gagal');
+});
+
+test('berkas yang dipertahankan tetapi rusak atau hilang: restore tidak dinyatakan sukses',async t=>{
+  const c=await (await siapkan(lengkap())).backup(),ttd='sims_files/bgn_20260105_lpdh_v1_ttd_0';
+  await t.test('semua utuh → sukses',async()=>{
+    const u=await siapkan(lengkap());u.buka(c);await u.jalan();assert.equal(u.js('_rsJob.sukses'),true,u.body());
+  });
+  const kasus=[
+    ['potongan PDF rusak',s=>{s['sims_files/'+LPDH+'_1'].d='XX';},/BGN 2026-01-05 lpdh: isi PDF di server rusak/],
+    ['PDF bertanda tangan hilang',s=>{delete s[ttd];},/lpdh_v1_ttd_0 tidak ada di backup maupun di server/],
+    ['PDF bertanda tangan rusak',s=>{s[ttd].d=btoa(PALSU.pdfSintetis('isi lain'));},/lpdh bertanda tangan: isi PDF di server rusak/],
+    ['paraf rusak',s=>{s['sims_files/paraf_M1'].data='data:broken';},/isi berkas paraf_M1 di server rusak/],
+    ['arsip lain di server menunjuk lampiran hilang',s=>{
+      s.data.arsip_idx.push({periode:'2025-12'});s['sims_arsip/2025-12']={periode:'2025-12',po:[],invv:[{id:'VQ',no:'INV-V-Q',file_key:'invv_VQ'}],invd:[]};
+    },/2025-12/]
+  ];
+  for(const [nama,ubah,pola] of kasus)await t.test(nama,async()=>{
+    const s=lengkap();ubah(s);const u=await siapkan(s),b=klon(c);
+    if(nama.startsWith('arsip lain')){b.arsip_idx.push({periode:'2025-12'});b.manifest.hilang.push({kunci:'sims_arsip/2025-12',dipakai:'uji'});segel(b);}
+    u.buka(b);assert.deepEqual(u.galat(),[]);await u.jalan();await tidur(20);
+    assert.equal(u.js('_rsJob.selesai'),true,u.body());assert.equal(u.js('_rsJob.sukses'),false);assert.equal(u.js('muatUlang'),0);
+    assert.match(u.body(),/BELUM LENGKAP/);
+    assert.match(u.body(),nama.startsWith('arsip lain')?/INV-V-Q: berkas invv_VQ tidak ada/:pola);
+    sama(u.dok('bgn_h_20260105'),s.bgn_h_20260105,'persetujuan tidak berubah');
+    sama(u.dok('sims_files/'+LPDH+'_1'),s['sims_files/'+LPDH+'_1']);
+  });
+});
+
+test('server terputus saat memeriksa berkas: bukan sukses, retry melanjutkan',async()=>{
+  const c=await (await siapkan(lengkap())).backup(),u=await siapkan(lengkap());
+  u.js(`var _bacaAsli=_rsBaca;_rsBaca=(id,kol)=>id==='paraf_M1'?Promise.reject(new Error('jaringan putus')):_bacaAsli(id,kol);`);
+  u.buka(c);await u.jalan();await tidur(20);
+  assert.equal(u.js('_rsJob.selesai'),false);assert.match(u.body(),/dokumen lain belum selesai/);assert.match(u.body(),/jaringan putus/);
+  u.js('_rsBaca=_bacaAsli');await u.jalan();
+  assert.equal(u.js('_rsJob.sukses'),true,u.body());assert.equal(u.tulis().filter(id=>id==='data').length,1);
 });
 
 test('restore oleh akun bukan pemilik tidak mengganti data Kopra',async()=>{
   const c=await (await siapkan(lengkap())).backup(),s=lengkap();s.kopra.remarks=[];
   const u=await siapkan(s,'orang-lain');u.buka(c);await u.jalan();
-  assert.equal(u.js('_rsJob.sukses'),true,u.body());sama(u.dok('kopra'),s.kopra);assert.match(u.body(),/hanya akun pemilik/);
+  assert.equal(u.js('_rsJob.selesai'),true,u.body());sama(u.dok('kopra'),s.kopra);assert.match(u.body(),/hanya akun pemilik/);
 });
 
 test('PO yang aktif lagi setelah restore tidak dihitung dua kali saat diarsipkan',()=>{
@@ -228,6 +332,7 @@ test('backup terlindungi: buat, simpan, buka, pulihkan ke database kosong',async
 
     const tujuan=PALSU.buatFirestorePalsu({}),h=await ALAT.pulihkanKeDb(tujuan.db,ALAT.buka(buf,SANDI));
     sama(h.total,c.manifest.total);
+    bukaSemua(Object.fromEntries(tujuan.dok),tujuan.dok.get('bgn_h_20260105'));
     const t=Object.fromEntries(tujuan.dok),setara=id=>sama(t[id],s[id],id);
     Object.keys(s).filter(id=>/^sims_|^bgn_h_|^bgn_idx$|^kopra_b_|^akons_|^log_|^data$/.test(id)).forEach(setara);
     ['config','bgn_ttd_uji'].forEach(id=>assert.equal(t[id],undefined,id));

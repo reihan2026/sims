@@ -37,10 +37,17 @@ Review atas merge b82882d (137 tes lulus) menemukan bahwa edit yang ditolak sela
 
 Sekarang `_cache` disalin saat kunci dipasang (`_isiKunci` di `js/data.js`). Hasil transaksi yang ditunggu digabung ke salinan itu, lalu salinan dipakai saat kunci dibuka. Empat tes baru di `tests/pembayaran/pembayaran.test.js` mencakup transaksi yang tersimpan, putus, ditolak, dan melewati batas tunggu.
 
+Reviewer menjalankan ketiga berkas tes atas perubahan ini: 141 lulus, 0 gagal.
+
+## Edit selama data dimuat ulang setelah restore gagal
+Review yang sama menemukan celah kedua: kunci dibuka sebelum data server selesai dimuat ulang. Edit pada jeda itu ditolak, tetapi tertinggal di `_cache` dan bisa ikut simpan berikutnya. Pada jeda yang sama, pembayaran yang diulang dianggap ditolak pasti, sehingga form membuang ID operasi yang mungkin sudah masuk.
+
+Sekarang kunci tetap terpasang (`_restoreLock='muat'`) sampai snapshot diterima. Saat itu `_cache` dipulihkan, kunci dibuka, lalu isi server digabung, semuanya sinkron. Enam tes baru di `tests/pembayaran/pembayaran.test.js` menahan snapshot: server tidak berubah, server berubah, pendengar galat, "Coba lagi" sebelum termuat, tanpa data server maupun cadangan offline, dan pembayaran yang diulang. Satu pemeriksaan di tes lama dipindah ke setelah snapshot tiba, karena kunci sekarang dibuka di titik itu.
+
 Sesi penulisnya tidak punya terminal atau browser. Yang **belum dijalankan** atas perubahan ini:
 
-- `node --test tests/restore.test.js tests/pembayaran/pembayaran.test.js tests/bgn/app.test.js` (harapan: 141 tes).
+- `node --test tests/restore.test.js tests/pembayaran/pembayaran.test.js tests/bgn/app.test.js` (harapan: 147 tes).
 - `tests/restore-ui.html?bukti=1` dan pratinjau pembayaran `?auto=1`. Bukti browser di dokumen ini dan `docs/pembayaran-validation.md` berasal dari sebelum merge. HTML, modal, dan harness tidak berubah.
-- `sh tools/stamp-versions.sh` untuk penanda `?v=` `js/data.js` dan `js/restore.js` di `index.html`. Keduanya harus terbit bersama karena `js/restore.js` memakai `_isiKunci` dari `js/data.js`.
+- `sh tools/stamp-versions.sh` untuk penanda `?v=` `js/data.js` dan `js/restore.js` di `index.html`. Keduanya harus terbit bersama karena saling memakai (`_isiKunci`, `_rsSelesaiMuat`).
 
-Keterbatasan: setelah kunci dibuka, data dimuat ulang dari server. Edit pada jeda singkat itu ditolak dengan pesan "belum selesai dimuat", tetapi masih tertinggal di `_cache` dan bisa ikut simpan berikutnya. Perilaku `loadAllData` ini tidak diubah di sini.
+Keterbatasan: kalau pemuatan ulang gagal dan tidak ada cadangan offline di browser, penyimpanan tetap terkunci sampai "Coba lagi" atau halaman dimuat ulang. Edit yang belum tersimpan hilang kalau halaman dimuat ulang.

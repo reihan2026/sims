@@ -517,7 +517,10 @@ function _rsPulihkanCache(){
 }
 // Dipanggil hanya kalau data utama pasti tidak berubah: ambil ulang data server
 // (snapshot selama terkunci dilewati), lalu lanjutkan simpan yang tertunda.
-// loadAllData menggabungkan isi server ke _cache dan memperbarui _dasar.
+// loadAllData menggabungkan isi server ke _cache dan memperbarui _dasar. Kunci
+// tetap terpasang ('muat') sampai isi server itu diterima: edit selama menunggu
+// ditolak, dan _isiKunci masih menjadi batas edit yang sah — juga kalau "Coba
+// lagi" ditekan sebelum pemuatan selesai.
 function _rsBukaKunci(){
   if(!_rsAntreTuntas){
     // Transaksi lama masih berjalan: memuat ulang sekarang mengacaukan _dasar yang
@@ -527,14 +530,15 @@ function _rsBukaKunci(){
     return;
   }
   _rsHentikanTimer();
-  _rsPulihkanCache();
-  _restoreLock='';
+  _restoreLock='muat';
   loadAllData().then(()=>{
     if(_restoreLock||!_dirty.size)return;
     if(_saveTimer)clearTimeout(_saveTimer); // bisa berisi timer yang sudah lewat selama terkunci
     _saveTimer=setTimeout(_flushSave,300);
   });
 }
+// Dipanggil loadAllData (js/data.js) tepat sebelum isi server digabung. Harus sinkron.
+function _rsSelesaiMuat(){_rsPulihkanCache();_restoreLock='';}
 async function jalankanRestore(){
   const job=_rsJob;
   if(!job||job.jalan||job.sukses||job.hasil.galat.length)return;

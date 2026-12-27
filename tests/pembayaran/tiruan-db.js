@@ -18,7 +18,9 @@
     Object.keys(awal||{}).forEach(p=>{isi.set(p,klon(awal[p]));versi.set(p,1);});
     // gagal: 'sebelum' = putus sebelum commit, 'sesudah' = commit masuk tapi
     // jawabannya hilang. Berlaku untuk `sisa` transaksi berikutnya.
-    const db={gagal:null,sisa:0,jeda:0,percobaan:0,commit:0};
+    // tahan: isi [] untuk menahan jawaban pertama onSnapshot; tiap pendengar baru
+    // menambah {kirim,galat} yang dipanggil tes kapan pun diperlukan.
+    const db={gagal:null,sisa:0,jeda:0,percobaan:0,commit:0,tahan:null};
     const snap=p=>{const v=klon(isi.get(p));return{exists:v!==undefined,data:()=>klon(v),metadata:{hasPendingWrites:false}};};
     const kabari=p=>(pendengar.get(p)||[]).forEach(f=>{const s=snap(p);setTimeout(()=>{if((pendengar.get(p)||[]).includes(f))f(s);},0);});
     const tulis=(p,data,opt)=>{isi.set(p,terap(isi.get(p),data,opt));versi.set(p,(versi.get(p)||0)+1);kabari(p);};
@@ -29,10 +31,12 @@
       set:async(d,o)=>{await jeda();tulis(p,d,o);},
       update:async d=>{await jeda();tulis(p,d,{merge:true});},
       delete:async()=>{await jeda();isi.delete(p);versi.set(p,(versi.get(p)||0)+1);kabari(p);},
-      onSnapshot(a,b){
-        const f=typeof a==='function'?a:b;
+      onSnapshot(a,b,c){
+        const f=typeof a==='function'?a:b,gagal=typeof a==='function'?b:c;
         pendengar.set(p,(pendengar.get(p)||[]).concat([f]));
-        const s=snap(p);setTimeout(()=>f(s),0);
+        const hidup=()=>(pendengar.get(p)||[]).includes(f);
+        if(db.tahan)db.tahan.push({kirim(){if(hidup())f(snap(p));},galat(){if(hidup())gagal(new Error('pendengar putus (tiruan)'));}});
+        else{const s=snap(p);setTimeout(()=>f(s),0);}
         return()=>pendengar.set(p,(pendengar.get(p)||[]).filter(x=>x!==f));
       }
     });

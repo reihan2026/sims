@@ -37,6 +37,9 @@ function loadAllData(){
     let resolved=false;
     _revAkhir=0;_snapTunda=null;
     const terima=snap=>{
+        // Muat ulang setelah restore gagal: buang edit yang ditolak, buka kunci,
+        // lalu gabungkan snapshot ini — semuanya sinkron, tanpa celah untuk edit.
+        if(_restoreLock==='muat')_rsSelesaiMuat();
         if(_restoreLock)return; // data dimuat ulang utuh setelah restore selesai/gagal
         // Transaksi sedang berjalan: tunda. Hasil transaksi masuk ke _cache lebih
         // dulu, baru snapshot ini — kalau dibalik, perubahan lokal yang sedang
@@ -145,6 +148,8 @@ function loadAllData(){
           const cached=localStorage.getItem('sims_cache');
           if(cached){
             const{data,saved}=JSON.parse(cached);
+            // Tanpa cadangan, kunci restore tetap terpasang: datanya memang belum termuat
+            if(_restoreLock==='muat')_rsSelesaiMuat();
             // Hanya kalau server belum sempat termuat: menimpa _cache yang sudah
             // berisi data server dengan salinan lama akan terbaca sebagai edit.
             // _dasar ikut diisi supaya yang terkirim nanti cuma perubahan nyata.
@@ -240,8 +245,9 @@ function toggleRekon(key){const s=_rekonKeys();if(s.has(key))s.delete(key);else 
 const _dirty=new Set();
 let _saveTimer=null;
 let _saving=false;
-// ''|'jalan'|'selesai' — selama terisi, saveData/_flushSave/_tulisServer tidak
-// menulis apa pun supaya _cache lama tidak menimpa hasil restore (js/restore.js).
+// ''|'jalan'|'muat'|'selesai' — selama terisi, saveData/_flushSave/_tulisServer
+// tidak menulis apa pun supaya _cache lama tidak menimpa hasil restore
+// (js/restore.js). 'muat' = restore gagal, menunggu data server dimuat ulang.
 let _restoreLock='';
 // Salinan _cache saat kunci dipasang (js/restore.js) = batas edit yang sah. Edit
 // sesudahnya ditolak saveData tetapi sudah mengubah _cache. Isi server yang masuk
@@ -253,7 +259,10 @@ function _gabungKeKunci(k,dasar,server){
 }
 // Sengaja tanpa e.tolak: percobaan bayar SEBELUMNYA dengan ID operasi yang sama
 // mungkin sudah masuk, jadi form harus tetap menyimpan ID itu untuk diulang.
-function _cekRestore(){if(_restoreLock)throw new Error('Restore backup sedang berjalan — tidak ada yang ditulis');}
+function _cekRestore(){
+  if(_restoreLock==='muat')throw new Error('Data sedang dimuat ulang setelah restore gagal — tidak ada yang ditulis');
+  if(_restoreLock)throw new Error('Restore backup sedang berjalan — tidak ada yang ditulis');
+}
 let _snapshotUnsub=null; // onSnapshot unsubscribe handle
 let _snapTunda=null;     // snapshot yang datang saat transaksi berjalan
 let _revAkhir=0;         // sims/data.simpan_rev terakhir yang sudah masuk _cache
@@ -270,7 +279,7 @@ function saveData(keys){
   if(!_currentUser)return;
   if(_restoreLock){
     console.warn('[SIMS] saveData ditolak — restore sedang berjalan:',keys);
-    if(typeof showToast==='function')showToast('Restore sedang berjalan — perubahan TIDAK disimpan.',true);
+    if(typeof showToast==='function')showToast(_restoreLock==='muat'?'Data sedang dimuat ulang setelah restore gagal — perubahan TIDAK disimpan. Tunggu sebentar lalu ulangi.':'Restore sedang berjalan — perubahan TIDAK disimpan.',true);
     return;
   }
   if(!_dataLoaded){

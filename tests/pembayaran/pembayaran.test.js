@@ -336,8 +336,8 @@ test('restore gagal: _dasar disegarkan, edit yang ditolak dibuang, pembayaran di
   await tunggu();
   assert.equal(cari(a,'V2').payments.length,0,'snapshot dilewati selama terkunci');
   a.js('_tolakTulis()');await restore;
-  assert.equal(a.js('_restoreLock'),'');
   await tunggu();
+  assert.equal(a.js('_restoreLock'),'','kunci dibuka begitu data server dimuat ulang');
   assert.equal(total(cari(a,'V2')),50000);
   assert.equal(a.js("_dasar.invv.find(v=>v.id==='V2').payments.length"),1);
   assert.equal(cari(a,'V3').catatan,'edit sah');assert.equal(cari(a,'V3').jatuh,'');
@@ -393,6 +393,75 @@ test('restore gagal, pembayaran yang ditunggu '+akhir+': edit selama menunggu di
     await a.bayar();
     assert.deepEqual(inv(db,'V1').payments.map(p=>p.id),[op]);assert.equal(inv(db,'V3').total,70000);
   }
+});
+
+// Regresi: kunci dulu dibuka sebelum snapshot muat ulang tiba. Edit di jeda itu
+// ditolak saveData tetapi tertinggal di _cache dan ikut simpan berikutnya, karena
+// invv masih kotor atau karena isi server sama dengan _dasar.
+for(const muat of['server tidak berubah','server berubah','pendengar galat','coba lagi sebelum termuat'])
+test('restore gagal, muat ulang tertunda ('+muat+'): edit selama menunggu dibuang, edit sebelumnya tersimpan',async()=>{
+  const{db,a,b}=await siap();
+  const dibayar=muat==='server berubah'?50000:0;
+  if(dibayar){
+    a.js('_snapshotUnsub()'); // Ani baru melihat pembayaran Budi dari muat ulang
+    b.bukaBayar('V2',{'bayar-invv-jml':String(dibayar)});await b.bayar();
+  }
+  a.js("getInvV().find(v=>v.id==='V3').catatan='edit sah';setInvV(getInvV());");
+  a.js("_rsTulis=()=>Promise.reject(new Error('ditolak (uji)'));");
+  bukaRestore(a);db.tahan=[];
+  await a.js('jalankanRestore()');
+  assert.equal(db.tahan.length,1);assert.equal(a.js('_dataLoaded'),false,'snapshot memang belum tiba');
+  a.js("{const v=getInvV();v.find(x=>x.id==='V3').total=999999;v.find(x=>x.id==='V1').jatuh='2099-01-01';setInvV(v);}");
+  assert.match(a.toast.at(-1).m,/TIDAK disimpan/);
+  a.js("getMaster().catatan_vendor='edit ditolak';setMaster(getMaster());");
+  await assert.rejects(a.js('flushNow()'),/restore/);
+  if(muat==='coba lagi sebelum termuat'){await a.js('jalankanRestore()');assert.equal(db.tahan.length,2);}
+  db.tahan.splice(0).forEach(t=>muat==='pendengar galat'?t.galat():t.kirim());db.tahan=null;
+  const periksa=(invv,master)=>{
+    const v=id=>invv.find(x=>x.id===id);
+    assert.equal(v('V3').total,70000);assert.equal(v('V3').catatan,'edit sah');assert.equal(v('V1').jatuh,'');
+    assert.equal(total(v('V2')),dibayar);assert.equal(master.catatan_vendor,undefined);
+  };
+  // Tanpa menunggu: begitu data diterima, _cache sudah harus bersih
+  assert.equal(a.js('_restoreLock'),'');assert.equal(a.js('_dataLoaded'),true);
+  periksa(a.cache('invv'),a.cache('master'));
+  a.js('setInvV(getInvV());setMaster(getMaster());');await a.js('flushNow()');
+  periksa(server(db).invv,server(db).master);
+  // Edit sesudah data termuat kembali diterima seperti biasa
+  a.js("getInvV().find(v=>v.id==='V1').jatuh='2026-12-31';setInvV(getInvV());");await a.js('flushNow()');
+  assert.equal(inv(db,'V1').jatuh,'2026-12-31');
+});
+
+test('muat ulang setelah restore gagal tanpa data server maupun cadangan: tetap terkunci, edit sah tidak hilang',async()=>{
+  const{db,a}=await siap();
+  a.js("getInvV().find(v=>v.id==='V3').catatan='edit sah';setInvV(getInvV());");
+  a.js("_rsTulis=()=>Promise.reject(new Error('ditolak (uji)'));");
+  bukaRestore(a);db.tahan=[];await a.js('jalankanRestore()');
+  a.ls.delete('sims_cache');db.tahan.splice(0).forEach(t=>t.galat());await tunggu();
+  assert.equal(a.js('_restoreLock'),'muat');
+  a.js("getInvV().find(v=>v.id==='V3').total=999999;setInvV(getInvV());");
+  // "Coba lagi" masih bisa dipakai; kali ini server terjangkau lagi
+  db.tahan=null;await a.js('jalankanRestore()');await tunggu();
+  assert.equal(a.js('_restoreLock'),'');await a.js('flushNow()');
+  assert.equal(inv(db,'V3').total,70000);assert.equal(inv(db,'V3').catatan,'edit sah');
+});
+
+// Penolakan pasti (e.tolak) membuat form membuang ID operasi, padahal percobaan
+// sebelumnya mungkin sudah masuk — form yang dibuka lagi akan membayar dua kali.
+test('bayar diulang saat muat ulang tertunda: ID operasi dipertahankan, tidak tercatat dua kali',async()=>{
+  const{db,a}=await siap();
+  a.js('_snapshotUnsub()');
+  a.bukaBayar('V1',{'bayar-invv-jml':'40000'});
+  db.gagal='sesudah';db.sisa=1;await a.bayar();
+  const op=JSON.parse(a.ls.get('sims_bayar_tunda')).V1.op;
+  a.js("_rsTulis=()=>Promise.reject(new Error('ditolak (uji)'));");
+  bukaRestore(a);db.tahan=[];await a.js('jalankanRestore()');
+  await a.bayar();
+  assert.match(a.el['bayar-invv-status'].textContent,/Belum terkonfirmasi/);
+  assert.equal(JSON.parse(a.ls.get('sims_bayar_tunda')).V1.op,op);
+  db.tahan.splice(0).forEach(t=>t.kirim());db.tahan=null;
+  await a.bayar();
+  assert.deepEqual(inv(db,'V1').payments.map(p=>p.id),[op]);assert.equal(logBayar(db).length,1);
 });
 
 test('restore menyerah menunggu transaksi lambat: kunci baru dibuka setelah transaksi tuntas',async()=>{

@@ -3,7 +3,7 @@
 const fs=require('fs'),path=require('path'),vm=require('vm');
 const TIRUAN=require('./tiruan-db.js');
 const JS=path.join(__dirname,'../../js');
-const BERKAS=['gabung','data','utils','master','po','invoice-vendor','invoice-dapur','cashflow','misc','kopra'];
+const BERKAS=['gabung','data','utils','master','po','invoice-vendor','invoice-dapur','cashflow','misc','restore','kopra'];
 
 function elemen(){
   const kelas=new Set();
@@ -18,7 +18,7 @@ module.exports=async function klien(db,nama,simpanan){
     createElement:elemen,addEventListener(){},body:elemen()};
   // unref: timer latar aplikasi (retry, tawaran Kopra) tidak menahan proses tes
   const waktu=(f,ms)=>{const t=setTimeout(f,ms);if(ms>200)t.unref();return t;};
-  const g={document,db,setTimeout:waktu,clearTimeout,addEventListener(){},confirm:()=>true,prompt:()=>null,alert(){},
+  const g={document,db,TextEncoder,setTimeout:waktu,clearTimeout,addEventListener(){},confirm:()=>true,prompt:()=>null,alert(){},
     console:{log(){},warn(){},error(){}},
     localStorage:{getItem:k=>ls.has(k)?ls.get(k):null,setItem:(k,v)=>ls.set(k,String(v)),removeItem:k=>ls.delete(k)},
     firebase:{firestore:{FieldValue:TIRUAN.FieldValue}},

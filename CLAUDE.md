@@ -37,6 +37,7 @@ sims/
     ├── firebase.js     — Firebase init & auth
     ├── gabung.js       — penggabungan tiga arah (dasar/lokal/server) untuk sims/data
     ├── data.js         — _cache, loadAllData, saveData, _tulisServer (transaksi), accessors
+    ├── restore.js      — restore backup: validasi, ringkasan, tulis + verifikasi server (uji: tests/README.md)
     ├── utils.js        — constants, utils, render cache (_rc), navigation
     ├── master.js       — master data (dapur, vendor, kategori) + rekening
     ├── po-form.js      — form PO baru, import Excel/paste, savePO
@@ -98,7 +99,7 @@ Accessors follow the pattern `getPOs()`, `getInvV()`, `getInvD()`, `getReks()`, 
 
 **Single file** — all changes are inline in `index.html`. No imports, no modules, no bundler. CDN scripts (Firebase 10.12.0, SheetJS 0.18.5, Chart.js 4.4.0) are loaded via `<script src>` tags.
 
-**Writing `sims/data`** — never call `.set()`/`.update()` on `sims/data` directly. All writes go through `_tulisServer(keys, mutasi)`, which re-reads the document in a Firestore transaction and three-way merges dirty keys. Vendor payments, pass-through conversion, vendor invoice deletion and Kopra recording use a `mutasi(d)` with a stable operation ID (`payments[].id` = `log[].id`) so retries are idempotent; `mutasi` may run more than once and must only touch the draft `d`. Tests: `node --test tests/pembayaran/pembayaran.test.js`; UI preview: `node tests/pembayaran/buat-pratinjau.js`.
+**Writing `sims/data`** — never call `.set()`/`.update()` on `sims/data` directly. All writes go through `_tulisServer(keys, mutasi)`, which re-reads the document in a Firestore transaction and three-way merges dirty keys. Vendor payments, pass-through conversion, vendor invoice deletion and Kopra recording use a `mutasi(d)` with a stable operation ID (`payments[].id` = `log[].id`) so retries are idempotent; `mutasi` may run more than once and must only touch the draft `d`. Tests: `node --test tests/pembayaran/pembayaran.test.js`; UI preview: `node tests/pembayaran/buat-pratinjau.js`. The only exception is `js/restore.js`: it sets `_restoreLock` (which makes `saveData`/`_tulisServer`/`flushNow` refuse), waits for the write queue to drain, then writes the whole backup with one `set()`. Code that writes documents restore also writes (`akons_*`, `log_*`) must check `_restoreLock` / `_cekRestore()` first.
 
 **Concurrent edits** — if a snapshot arrives while local dirty keys exist, a banner warns the user. Don't add `await` calls inside the snapshot handler body; it must stay synchronous past the dirty-check.
 

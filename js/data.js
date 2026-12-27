@@ -24,6 +24,10 @@ function _docSizeKB(){
 // halaman Export Kopra di tab yang datanya belum termuat menimpa seluruh log
 // aktivitas menjadi 1 entri. saveData & _flushSave menolak menulis sampai true.
 let _dataLoaded=false;
+// true sejak data server pertama kali masuk dan tidak pernah kembali false.
+// loadAllData dipanggil lagi setelah restore gagal: _dataLoaded sementara false,
+// tetapi _cache dan _dirty sudah berisi data nyata yang tidak boleh dibuang.
+let _pernahMuat=false;
 function loadAllData(){
   _dataLoaded=false;
   return new Promise((resolve)=>{
@@ -33,6 +37,7 @@ function loadAllData(){
     let resolved=false;
     _revAkhir=0;_snapTunda=null;
     const terima=snap=>{
+        if(_restoreLock)return; // data dimuat ulang utuh setelah restore selesai/gagal
         // Transaksi sedang berjalan: tunda. Hasil transaksi masuk ke _cache lebih
         // dulu, baru snapshot ini — kalau dibalik, perubahan lokal yang sedang
         // dikirim bisa terbaca sebagai perubahan pengguna lain.
@@ -45,7 +50,7 @@ function loadAllData(){
         if(berubah===null)return;
         // Gema simpanan sendiri: isinya sudah ada di _cache, tidak perlu render ulang
         if(resolved&&!berubah){_hideOfflineBanner();return;}
-        _dataLoaded=true;
+        _dataLoaded=true;_pernahMuat=true;
 
         // Auto-fix counter from existing data
         const fixCtr=(invArr,key,prefix)=>{
@@ -143,7 +148,7 @@ function loadAllData(){
             // Hanya kalau server belum sempat termuat: menimpa _cache yang sudah
             // berisi data server dengan salinan lama akan terbaca sebagai edit.
             // _dasar ikut diisi supaya yang terkirim nanti cuma perubahan nyata.
-            if(!_dataLoaded)Object.keys(data).forEach(k=>{if(data[k]===undefined)return;_cache[k]=data[k];_dasar[k]=stripUndefined(data[k]);});
+            if(!_pernahMuat)Object.keys(data).forEach(k=>{if(data[k]===undefined)return;_cache[k]=data[k];_dasar[k]=stripUndefined(data[k]);});
             _showOfflineBanner(saved);_dataLoaded=true;
           }
         }catch(e){}
@@ -175,7 +180,8 @@ function _hideSizeWarning(){const b=document.getElementById('size-banner');if(b)
 // menjaring semua sebab gagal simpan (dokumen penuh, jaringan putus, dll),
 // bukan cuma satu skenario spesifik.
 window.addEventListener('beforeunload',e=>{
-  if(_dirty.size>0||_saving){e.preventDefault();e.returnValue='';}
+  if(_restoreLock==='selesai')return; // isi tab ini sudah usang, harus dimuat ulang
+  if(_dirty.size>0||_saving||_restoreLock==='jalan'){e.preventDefault();e.returnValue='';}
 });
 let _concurrentWarnTimer=null;
 function _showConcurrentWarning(){
@@ -234,6 +240,12 @@ function toggleRekon(key){const s=_rekonKeys();if(s.has(key))s.delete(key);else 
 const _dirty=new Set();
 let _saveTimer=null;
 let _saving=false;
+// ''|'jalan'|'selesai' — selama terisi, saveData/_flushSave/_tulisServer tidak
+// menulis apa pun supaya _cache lama tidak menimpa hasil restore (js/restore.js).
+let _restoreLock='';
+// Sengaja tanpa e.tolak: percobaan bayar SEBELUMNYA dengan ID operasi yang sama
+// mungkin sudah masuk, jadi form harus tetap menyimpan ID itu untuk diulang.
+function _cekRestore(){if(_restoreLock)throw new Error('Restore backup sedang berjalan — tidak ada yang ditulis');}
 let _snapshotUnsub=null; // onSnapshot unsubscribe handle
 let _snapTunda=null;     // snapshot yang datang saat transaksi berjalan
 let _revAkhir=0;         // sims/data.simpan_rev terakhir yang sudah masuk _cache
@@ -248,6 +260,11 @@ let _logShowAll=false;
 
 function saveData(keys){
   if(!_currentUser)return;
+  if(_restoreLock){
+    console.warn('[SIMS] saveData ditolak — restore sedang berjalan:',keys);
+    if(typeof showToast==='function')showToast('Restore sedang berjalan — perubahan TIDAK disimpan.',true);
+    return;
+  }
   if(!_dataLoaded){
     console.warn('[SIMS] saveData ditolak — data belum termuat dari server:',keys);
     if(typeof showToast==='function')showToast('Data SIMS belum selesai dimuat — perubahan TIDAK disimpan. Tunggu sebentar lalu ulangi.',true);
@@ -295,16 +312,20 @@ function _terapkanServer(d){
 // (jaringan, dll) artinya hasil simpan BELUM PASTI.
 function _tolak(pesan){const e=new Error(pesan);e.tolak=true;return e;}
 
-// SATU-SATUNYA jalan menulis sims/data. Semua key kotor + `kunci` dibaca ulang
+// SATU-SATUNYA jalan menulis sims/data (kecuali restore, js/restore.js, yang
+// mengunci jalur ini dan menunggu antreannya habis lebih dulu). Semua key kotor + `kunci` dibaca ulang
 // dari server di dalam transaksi, digabung, lalu ditulis bersama. `mutasi(d)`
 // (opsional) mengubah draf d dan boleh dijalankan ulang oleh Firestore saat ada
 // tabrakan, jadi hanya boleh menyentuh d dan harus aman diulang (id stabil).
 function _tulisServer(kunci,mutasi){
+  // Ditolak saat diminta, bukan diantrekan sampai restore selesai
+  try{_cekRestore();}catch(e){return Promise.reject(e);}
   const p=_antreanTulis.then(()=>_tulisServerInti(kunci||[],mutasi));
   _antreanTulis=p.catch(()=>{});
   return p;
 }
 async function _tulisServerInti(kunci,mutasi){
+  _cekRestore(); // sudah mengantre sebelum restore dimulai; _dirty belum disentuh
   if(!_currentUser)throw _tolak('Sesi berakhir — masuk lagi lalu ulangi.');
   if(!_dataLoaded)throw _tolak('Data SIMS belum selesai dimuat — tunggu sebentar lalu ulangi.');
   const kotor=[..._dirty],semua=[...new Set([...kotor,...kunci])];
@@ -377,7 +398,8 @@ function _batasWaktu(p,ms){
 async function _flushSave(){
   if(_saveTimer){clearTimeout(_saveTimer);_saveTimer=null;}
   if(!_currentUser||_dirty.size===0)return;
-  if(!_dataLoaded){console.warn('[SIMS] _flushSave ditolak — data belum termuat');_dirty.clear();return;}
+  if(_restoreLock)return; // _dirty dipertahankan, dilanjutkan kalau restore gagal
+  if(!_dataLoaded){console.warn('[SIMS] _flushSave ditolak — data belum termuat');if(!_pernahMuat)_dirty.clear();return;}
   _setSaveStatus('⟳ Menyimpan...','var(--wn)');
   try{
     await _tulisServer([]);
@@ -406,6 +428,7 @@ function _statusTersimpan(){
 
 // Force immediate save — call before critical operations
 async function flushNow(){
+  _cekRestore(); // pemanggil melanjutkan dengan tulisan lain, jadi jangan diam-diam lolos
   if(_saveTimer){clearTimeout(_saveTimer);_saveTimer=null;}
   await _antreanTulis; // transaksi yang sedang berjalan mungkin membawa perubahan kita
   if(_dirty.size>0)await _flushSave();
@@ -516,26 +539,4 @@ async function backupData(){
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='SIMS-backup-'+today()+'.json';a.click();localStorage.setItem('sims_last_backup',new Date().toISOString());showToast('Backup berhasil didownload!');
 }
-function restoreData(){
-  const input=document.createElement('input');input.type='file';input.accept='.json';
-  input.onchange=e=>{const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=ev=>{
-    try{const data=JSON.parse(ev.target.result);if(!data.po||!data.invv)throw new Error('Format tidak valid');
-      if(!confirm(`Restore dari backup ${data.exported?.split('T')[0]||'?'}?\n\nSEMUA DATA SAAT INI AKAN DIGANTIKAN.`))return;
-      (async()=>{
-        // Dokumen terpisah dulu — kons_ver di arsip_ringkas merujuk ke sana.
-        const FV=firebase.firestore.FieldValue;
-        for(const [p,d] of Object.entries(data.akons||{}))await db.collection('sims').doc('akons_'+p).set(d);
-        for(const [b,arr] of Object.entries(data.log_lama||{})){
-          if(!arr.length)continue;
-          await db.collection('sims').doc('log_'+b).set({bulan:b,entries:FV.arrayUnion(...arr)},{merge:true});
-          await db.collection('sims').doc('log_idx').set({bulan:FV.arrayUnion(b)},{merge:true});
-        }
-        ['po','invv','invd','pov','rek','vendor_saya','master','log','arsip_ringkas','arsip_idx','periode','users','ctr_invv','ctr_invd','ctr_pov'].forEach(k=>{if(data[k]!==undefined)_cache[k]=data[k];});
-        addLog('restore_backup','Restore backup','sistem','','',data.exported||'unknown');
-        saveData();await flushNow();
-        if(_dirty.size)throw new Error('server belum menerima data hasil restore — jangan tutup halaman, penyimpanan dicoba lagi otomatis');
-        showToast('Restore berhasil! Memuat ulang...');setTimeout(()=>location.reload(),1200);
-      })().catch(err=>showToast('Gagal restore: '+err.message,true));
-    }catch(err){showToast('Gagal restore: '+err.message,true);}
-  };r.readAsText(file);};input.click();
-}
+// restoreData() ada di js/restore.js

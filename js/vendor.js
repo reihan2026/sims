@@ -222,7 +222,7 @@ function waTextPOV(pov){
 
 function openWAPOV(pov){
   if(!pov)return;
-  const hp=(pov.vendor_hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62');
+  const hp=String(pov.vendor_hp||'').replace(/[^0-9]/g,'').replace(/^0/,'62');
   const text=encodeURIComponent(waTextPOV(pov));
   window.open(`https://wa.me/${hp}?text=${text}`,'_blank');
 }
@@ -708,7 +708,8 @@ async function printInvDFormal(invId,withParaf,pdfMode){
     .rek-bank{font-weight:600;min-width:80px}
   `;
   const dapurInfo=getDapurInfo(inv.dapur);
-  const esc=l=>l.replace(/\n/g,'<br>');
+  // Data lama bisa menyimpan alamat/telepon sebagai angka (diterima juga oleh restore)
+  const esc=l=>String(l==null?'':l).replace(/\n/g,'<br>');
   // Blok penerima (dapur) & blok meta invoice (no/tgl/jatuh/ref) — dipakai bersama antar layout
   const dapurHtml=`<div><div style="font-size:10px;text-transform:uppercase;color:#9E9890;margin-bottom:2px">Invoice kepada</div><div style="font-weight:600;font-size:15px">${dapurInfo.nama||inv.dapur}</div>${dapurInfo.alamat?`<div style="font-size:12px;color:#6B6560;margin-top:1px">${esc(dapurInfo.alamat)}</div>`:''}${dapurInfo.tlp?`<div style="font-size:12px;color:#6B6560">${dapurInfo.tlp}</div>`:''}</div>`;
   const metaHtml=`<div style="text-align:right">

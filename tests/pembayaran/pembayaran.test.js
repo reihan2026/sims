@@ -287,6 +287,86 @@ test('Rekam terima pass-through melunasi invoice vendor dan tercatat di audit',a
   assert.match(a.toast.at(-1).m,/otomatis lunas/);
 });
 
+// ===== Integrasi dengan restore (js/restore.js) =====
+const cadangan=()=>{const d=FX.data();d.po[0].date=d.po[0].tgl;return{...d,ver:'8',exported:'2026-12-02T03:00:00.000Z'};};
+const bukaRestore=k=>{
+  k.js('var _muat=0;_rsMuatUlang=()=>{_muat++;};_rsJedaMuat=5;');
+  k.js('_rsBuka('+JSON.stringify(JSON.stringify(cadangan()))+",'uji.json')");
+  assert.equal(k.js('JSON.stringify(_rsJob.hasil.galat)'),'[]','backup uji harus lolos validasi');
+};
+const cari=(k,id)=>k.cache('invv').find(v=>v.id===id);
+
+test('restore menunggu pembayaran berjalan, menolak yang mengantre, dan tab lain tidak menghidupkan data lama',async()=>{
+  const{db,a,b}=await siap();
+  db.jeda=30;
+  a.bukaBayar('V1');const bayar=a.bayar();
+  const antre=assert.rejects(a.js("_tulisServer(['invv'],d=>{d.invv[0].catatan='antre';})"),/Restore/);
+  await tunggu(10);
+  assert.equal(a.js('_saving'),true,'pembayaran memang sedang berjalan');
+  bukaRestore(a);const restore=a.js('jalankanRestore()');
+  const baru=assert.rejects(a.js("_tulisServer(['invv'],d=>{d.invv[0].catatan='baru';})"),/Restore/);
+  await Promise.all([bayar,antre,baru,restore]);
+  db.jeda=0;await tunggu(50);
+  assert.equal(a.js('_rsJob.sukses'),true);assert.equal(a.js('_muat'),1);
+  assert.equal(a.js("_rsJob.kini.invv.find(v=>v.id==='V1').payments.length"),1,'restore membaca server sesudah pembayaran tuntas');
+  assert.equal(db.commit,1);
+  assert.deepEqual(server(db).invv,cadangan().invv);
+  // Budi sempat melihat pembayaran itu; simpanannya tidak boleh mengembalikannya
+  assert.deepEqual(b.cache('invv'),cadangan().invv);
+  b.js("getInvV().find(v=>v.id==='V2').catatan='sesudah restore';setInvV(getInvV());");
+  await b.js('flushNow()');
+  assert.equal(inv(db,'V2').catatan,'sesudah restore');assert.equal(inv(db,'V1').payments.length,0);
+  assert.equal(inv(db,'V1').bayar_status,'belum');
+});
+
+test('restore gagal: _dasar disegarkan, edit yang ditolak dibuang, pembayaran diulang dengan ID sama',async()=>{
+  const{db,a,b}=await siap();
+  a.js("getInvV().find(v=>v.id==='V3').catatan='edit sah';setInvV(getInvV());");
+  a.js("var _tolakTulis=null;_rsTulis=()=>new Promise((_,t)=>{_tolakTulis=()=>t(new Error('ditolak (uji)'));});");
+  bukaRestore(a);const restore=a.js('jalankanRestore()');
+  await tunggu(40);
+  assert.equal(a.js('typeof _tolakTulis'),'function','restore sedang menulis data utama');
+  // Selama terkunci: pengguna lain membayar, tab ini mencoba membayar dan mengedit
+  b.bukaBayar('V2',{'bayar-invv-jml':'50000'});await b.bayar();
+  a.bukaBayar('V1');await a.bayar();
+  assert.match(a.el['bayar-invv-status'].textContent,/Restore/);
+  const op=JSON.parse(a.ls.get('sims_bayar_tunda')).V1.op;
+  a.js("getInvV().find(v=>v.id==='V3').jatuh='2099-01-01';setInvV(getInvV());");
+  a.js("getMaster().catatan_vendor='edit ditolak';setMaster(getMaster());");
+  await tunggu();
+  assert.equal(cari(a,'V2').payments.length,0,'snapshot dilewati selama terkunci');
+  a.js('_tolakTulis()');await restore;
+  assert.equal(a.js('_restoreLock'),'');
+  await tunggu();
+  assert.equal(total(cari(a,'V2')),50000);
+  assert.equal(a.js("_dasar.invv.find(v=>v.id==='V2').payments.length"),1);
+  assert.equal(cari(a,'V3').catatan,'edit sah');assert.equal(cari(a,'V3').jatuh,'');
+  assert.equal(a.cache('master').catatan_vendor,undefined);
+  a.js('setMaster(getMaster())');await a.js('flushNow()');
+  assert.equal(total(inv(db,'V2')),50000);
+  assert.equal(inv(db,'V3').catatan,'edit sah');assert.equal(inv(db,'V3').jatuh,'');
+  assert.equal(server(db).master.catatan_vendor,undefined);
+  await a.bayar();
+  assert.deepEqual(inv(db,'V1').payments.map(p=>p.id),[op]);
+});
+
+test('restore menyerah menunggu transaksi lambat: kunci baru dibuka setelah transaksi tuntas',async()=>{
+  const{db,a}=await siap();
+  db.jeda=100;a.js('_rsBatasWaktu=20');
+  a.bukaBayar('V1');const bayar=a.bayar();await tunggu(10);
+  bukaRestore(a);await a.js('jalankanRestore()');
+  assert.match(a.el['restore-body'].innerHTML,/Penyimpanan sebelumnya belum selesai/);
+  assert.equal(a.js('_restoreLock'),'jalan');
+  a.js('batalRestore()');assert.equal(a.js('_rsJob'),null);
+  await bayar;db.jeda=0;await tunggu();
+  assert.equal(a.js('_restoreLock'),'');assert.equal(a.js('_dataLoaded'),true);
+  assert.equal(total(cari(a,'V1')),100000);
+  // Simpan berikutnya tidak boleh membalik pembayaran yang tadi berjalan
+  a.js("getInvV().find(v=>v.id==='V2').catatan='lanjut';setInvV(getInvV());");await a.js('flushNow()');
+  assert.equal(total(inv(db,'V1')),100000);assert.equal(inv(db,'V2').catatan,'lanjut');
+  assert.equal(server(db).log.some(l=>l.action==='restore_backup'),false);
+});
+
 test('gabungan dua pihak lunas tapi kurang bayar menjadi belum; pass-through lama tetap lunas',()=>{
   const awal={id:'V1',total:100,bayar_status:'belum',jatuh:'',payments:[{id:'P',jumlah:60}]};
   const s={...awal,bayar_status:'lunas',payments:[{id:'P',jumlah:60},{id:'X',jumlah:40}]};

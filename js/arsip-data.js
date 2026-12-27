@@ -210,6 +210,7 @@ async function _simpanKonsPeriode(periode,ringkas){
     const pr=!ld?null:ld.ver===lamaR.kons_ver?ld.rows:(ld.prev&&ld.prev.ver===lamaR.kons_ver?ld.prev.rows:null);
     if(pr)doc.prev={ver:lamaR.kons_ver,rows:pr};
   }
+  _cekRestore(); // restore menulis dokumen akons_* yang sama
   await ref.set(stripUndefined(doc));
   const c=(await ref.get()).data()||{};
   if(c.ver!==ver||(c.rows||[]).length!==rows.length)throw new Error('Verifikasi dokumen konsumsi arsip '+periode+' gagal. Tidak ada data yang dipindah.');

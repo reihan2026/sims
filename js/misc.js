@@ -196,6 +196,7 @@ function _terapkanSinkronPT(d,op){
 // kalau server belum mengonfirmasi (aman dipanggil lagi).
 async function syncPassthroughInvV(){
   if(!_ptBelumLunas(_cache).length)return 0;
+  _cekRestore();
   const op=_opId();
   _dirty.add('invv'); // edit invoice di tab ini ikut digabung sebelum sisa dihitung
   const n=await _tulisServer(['invv','invd','log'],d=>_terapkanSinkronPT(d,op));
@@ -284,7 +285,7 @@ function _logRef(b){return db.collection('sims').doc('log_'+b);}
 const _logLama={};   // bulan → entri yang sudah dimuat untuk tampilan
 let _logIdx=null,_logPindahJalan=false,_logMuat=false;
 async function pindahLogLama(){
-  if(_logPindahJalan||!_dataLoaded||!_currentUser)return;
+  if(_logPindahJalan||!_dataLoaded||!_currentUser||_restoreLock)return;
   const logs=getLog();if(logs.length<=MAX_LOG)return;
   _logPindahJalan=true;
   try{
@@ -425,9 +426,14 @@ function _entriLog(id,action,label,refType,refId,refNo,detail){
     detail:detail||''
   };
 }
+// Entri dengan ID baru. Hanya membentuk; tidak menyimpan (restore menulisnya
+// langsung ke server).
+function buatEntriLog(action,label,refType,refId,refNo,detail){
+  return _entriLog(uid(),action,label,refType,refId,refNo,detail);
+}
 function addLog(action,label,refType,refId,refNo,detail){
   const logs=getLog();
-  logs.unshift(_entriLog(uid(),action,label,refType,refId,refNo,detail));// newest first
+  logs.unshift(buatEntriLog(action,label,refType,refId,refNo,detail));// newest first
   if(logs.length>LOG_DARURAT)logs.splice(LOG_DARURAT);
   setLog(logs);
   _cekPindahLog();

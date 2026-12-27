@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Uji tampilan Restore SIMS (data sintetis)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<!-- Lihat tests/README.md. Markup modal & tombol diambil dari index.html asli;
+     Firestore diganti tiruan di memori, jadi tidak menyentuh server mana pun. -->
+<div id="halaman" style="padding:16px;max-width:720px">
+  <div class="ph-t" style="margin-bottom:8px">Uji tampilan Restore — data sintetis</div>
+  <div id="skenario" class="bg" style="margin-bottom:10px;flex-wrap:wrap"></div>
+  <div id="tombol-asli" style="width:220px"></div>
+  <div id="hasil" class="num" style="margin-top:10px;font-size:12px">Memuat...</div>
+</div>
+<div id="gsearch-results" hidden></div><!-- dibutuhkan pendengar klik di js/misc.js -->
+<script src="firestore-palsu.js"></script>
+<script>
+const palsu=buatFirestorePalsu(serverSintetis());
+const db=palsu.db,firebase=palsu.firebase;
+let _currentUser={uid:'uji',email:'penguji@example.test'};
+</script>
+<script src="../js/utils.js"></script>
+<script src="../js/gabung.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/misc.js"></script>
+<script src="../js/restore.js"></script>
+<script>
+const lengkap=()=>JSON.stringify(backupSintetis());
+const ubahan=f=>()=>{const b=backupSintetis();f(b);return JSON.stringify(b);};
+// set/get   : kait kegagalan sekali pakai [dokumen, hasil | syarat isi]
+// ringkas   : pesan yang harus terlihat sebelum konfirmasi
+// tolak     : pesan penolakan; tombol restore harus tersembunyi
+// gagal     : pesan setelah percobaan pertama; terkunci = simpan tetap ditahan
+const SKENARIO={
+  sukses:{nama:'Backup lengkap',isi:lengkap,ringkas:[/Januari 2026/,/v8/,/PO aktif/,/Tidak termasuk dalam backup/]},
+  lama:{nama:'Backup lama',isi:()=>JSON.stringify(backupLamaSintetis()),ringkas:[/tanpa nomor versi/,/data sekarang dipertahankan/]},
+  rusak:{nama:'JSON rusak',isi:()=>'{"po":[',tolak:[/JSON rusak/,/Tidak ada data yang diubah/]},
+  relasi:{nama:'Relasi putus',isi:ubahan(b=>{b.invv[0].po_id='HILANG';}),tolak:[/merujuk PO yang tidak ada/]},
+  master:{nama:'Master rusak',isi:ubahan(b=>{b.master.dapur=[null];}),tolak:[/dapur baris 1 bukan objek/]},
+  tipe:{nama:'Tipe bidang salah',isi:ubahan(b=>{b.invv[0].no=123;b.po[0].items[0].nama={};}),tolak:[/Invoice vendor 123: no harus berupa teks/,/PO-UJI-1, items 1: nama harus berupa teks/,/Tidak ada data yang diubah/]},
+  tambahan:{nama:'Dokumen tambahan gagal 1x',isi:lengkap,set:['log_2025-12','tolak'],gagal:[/data utama di server tidak diubah/,/akons_2026-01\) — tertulis dan terverifikasi/,/log_2025-12\) — penulisan ditolak/]},
+  indeks:{nama:'Indeks log gagal 1x',isi:lengkap,set:['log_idx','tolak'],gagal:[/log_2025-12\) — tertulis dan terverifikasi/,/log_idx\) — penulisan ditolak/]},
+  verifikasi:{nama:'Verifikasi tambahan gagal 1x',isi:lengkap,get:['akons_2026-01',d=>d&&d.ver==='kv-backup'],gagal:[/data utama di server tidak diubah/,/akons_2026-01\) — tertulis tetapi belum terverifikasi/]},
+  utama:{nama:'Data utama ditolak 1x',isi:lengkap,set:['data','tolak'],gagal:[/data utama di server tidak diubah/,/ditolak server tiruan/]},
+  gantung:{nama:'Tanpa konfirmasi server 1x',isi:lengkap,set:['data','gantung'],gagal:[/belum terverifikasi/,/Server belum mengonfirmasi/],terkunci:true}
+};
+const el=id=>document.getElementById(id);
+const catat=t=>{el('hasil').textContent=t;};
+const tunda=ms=>new Promise(r=>setTimeout(r,ms));
+let muatUlang=0;
+_rsMuatUlang=()=>{muatUlang++;palsu.jurnal.push({op:'reload'});catat('RELOAD dipanggil (pada SIMS asli halaman dimuat ulang di sini)');};
+_rsBatasWaktu=2000;
+function pasangKait(s){
+  let sekali=true;
+  palsu.saatSet=id=>{if(s.set&&id===s.set[0]&&sekali){sekali=false;return s.set[1];}};
+  palsu.saatGet=(id,isi)=>{if(s.get&&id===s.get[0]&&sekali&&s.get[1](isi)){sekali=false;return'tolak';}};
+}
+function pilihSkenario(n){pasangKait(SKENARIO[n]);_rsBuka(SKENARIO[n].isi(),'sintetis-'+n+'.json');}
+
+// ===== PEMERIKSAAN HASIL RENDER =====
+async function sampai(fn,apa){
+  for(let i=0;i<200;i++){if(fn())return;await tunda(50);}
+  throw new Error('tidak tercapai: '+apa);
+}
+// Terlihat = punya ukuran, di dalam layar, dan benar-benar elemen teratas di
+// titik tengahnya (jadi bisa diklik, tidak tertutup elemen lain).
+function terlihat(id){
+  const e=el(id),r=e.getBoundingClientRect();
+  if(!r.width||!r.height)return false;
+  const x=r.left+r.width/2,y=r.top+r.height/2;
+  return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(x,y));
+}
+const bukti=[]; // pesan & tombol yang terlihat per tahap, lalu urutan operasi; tampil di tabel ?bukti=1
+function periksa(tahap,pesan,tombol,gagal){
+  const cek=(ok,apa)=>{if(!ok)gagal.push(tahap+': '+apa);};
+  const teks=el('restore-body').innerText;
+  cek(terlihat('restore-body'),'isi modal tidak terlihat');
+  // Abaikan huruf besar/kecil: innerText mengikuti text-transform CSS
+  pesan.forEach(p=>cek(new RegExp(p.source,'i').test(teks),'pesan '+p+' tidak terlihat'));
+  ['restore-jalan','restore-batal','restore-muat'].forEach(id=>{
+    const harap=tombol[id.slice(8)];
+    if(!harap){cek(!el(id).getClientRects().length,'tombol '+id+' seharusnya tersembunyi');return;}
+    cek(terlihat(id)&&!el(id).disabled,'tombol '+id+' tidak terlihat atau tidak bisa diklik');
+    cek(el(id).textContent===harap,'tombol '+id+' bertulisan "'+el(id).textContent+'"');
+  });
+  const utama=el('restore-body').querySelector('strong');
+  bukti.push(tahap+': "'+(utama?utama.innerText:'')+'" ['+['restore-batal','restore-muat','restore-jalan'].filter(terlihat).map(id=>el(id).innerText).join(' | ')+']');
+  const m=document.querySelector('#modal-restore .modal');
+  cek(m.scrollWidth<=m.clientWidth+1,'modal melebar melewati layar');
+}
+// Lewat tombol "⬆ Restore" asli: hanya dialog pemilih file milik sistem yang
+// diganti; restoreData(), FileReader, dan event change tetap berjalan.
+async function pilihFileLewatTombol(n){
+  const asli=HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click=function(){
+    if(this.type!=='file')return asli.call(this);
+    const dt=new DataTransfer();dt.items.add(new File([SKENARIO[n].isi()],'sintetis-'+n+'.json',{type:'application/json'}));
+    this.files=dt.files;this.dispatchEvent(new Event('change'));
+  };
+  try{el('tombol-asli').querySelector('[onclick="restoreData()"]').click();}
+  finally{HTMLInputElement.prototype.click=asli;}
+  await sampai(()=>el('modal-restore').classList.contains('open'),'modal terbuka');
+}
+async function klikJalan(){el('restore-jalan').click();await sampai(()=>!_rsJob.jalan,'restore selesai');}
+// tahap: 'ringkas' | 'jalan' | 'ulang' — berhenti di tahap itu supaya tampilannya bisa dilihat
+async function ujiSkenario(n,tahap){
+  const s=SKENARIO[n],gagal=[],awal=JSON.stringify(palsu.dok.get('data')),jumlahSet=()=>palsu.jurnal.filter(j=>j.op==='set').length;
+  _rsJedaMuat=400;pasangKait(s);
+  await pilihFileLewatTombol(n);
+  if(s.tolak)periksa('ditolak',s.tolak,{batal:'Batal'},gagal);
+  else periksa('ringkasan',s.ringkas||[/Tanggal backup/,/Jumlah data/],{jalan:'Ganti data dengan backup ini',batal:'Batal'},gagal);
+  if(jumlahSet())gagal.push('ada penulisan sebelum konfirmasi');
+  if(tahap==='ringkas')return gagal;
+  await klikJalan();
+  if(s.gagal){
+    periksa('kegagalan',s.gagal,s.terkunci?{jalan:'Coba lagi',muat:'Muat ulang halaman'}:{jalan:'Coba lagi',batal:'Batal'},gagal);
+    if(JSON.stringify(palsu.dok.get('data'))!==awal)gagal.push('data utama berubah padahal gagal');
+    await tunda(600);if(muatUlang)gagal.push('halaman dimuat ulang padahal gagal');
+    if(tahap==='jalan')return gagal;
+    await klikJalan();
+  }
+  periksa('sukses',[/Restore berhasil dan sudah diverifikasi di server/],{muat:'Muat ulang halaman'},gagal);
+  if(muatUlang)gagal.push('reload mendahului pesan sukses');
+  await sampai(()=>muatUlang>0,'reload');
+  const j=palsu.jurnal,iTulis=j.map(x=>x.op==='set'&&x.id==='data').lastIndexOf(true);
+  const iBaca=j.findIndex((x,i)=>i>iTulis&&x.op==='get'&&x.id==='data'&&x.sumber==='server');
+  bukti.push('urutan: '+j.slice(iTulis).map(x=>[x.op,x.id,x.sumber].filter(Boolean).join(' ')).join(' → '));
+  if(iBaca<0||j.findIndex(x=>x.op==='reload')<iBaca)gagal.push('reload terjadi sebelum verifikasi server');
+  if(palsu.dok.get('data').log.filter(l=>l.action==='restore_backup').length!==1)gagal.push('entri log restore tidak tepat satu');
+  return gagal;
+}
+
+// ===== SEMUA SKENARIO (?bukti=1) =====
+// Tiap skenario di iframe sendiri supaya kondisinya bersih dan lebar layarnya
+// sungguhan (media query ponsel ikut berlaku).
+function bukaBukti(){
+  const daftar=[];
+  Object.entries(SKENARIO).forEach(([n,s])=>{
+    daftar.push(...(s.tolak?[[n,'ringkas']]:s.gagal?[[n,'jalan'],[n,'ulang']]:[[n,'ringkas'],[n,'jalan']]));
+  });
+  const layar=[['Desktop',1280,800],['Ponsel',390,844]],total=daftar.length*layar.length,hasil={};
+  document.body.innerHTML='<div style="padding:16px"><h2 id="b-judul"></h2><table class="tbl" style="margin:10px 0"><thead><tr><th>Layar</th><th>Skenario</th><th>Tahap</th><th>Hasil</th><th>Bukti</th></tr></thead><tbody id="b-tabel"></tbody></table><div id="b-layar" style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start"></div></div>';
+  const judul=()=>{
+    const v=Object.values(hasil),t=(v.length<total?'BERJALAN ':v.some(x=>x.length)?'GAGAL ':'LULUS ')+v.filter(x=>!x.length).length+'/'+total;
+    el('b-judul').textContent=t+' — '+new Date().toLocaleString('id-ID')+' — '+navigator.userAgent;document.title=t;
+  };
+  judul();
+  addEventListener('message',e=>{
+    if(!e.data||!e.data.uji||hasil[e.data.uji])return;
+    hasil[e.data.uji]=e.data.gagal;
+    const td=el('td-'+e.data.uji);td.textContent=e.data.gagal.length?'GAGAL — '+e.data.gagal.join('; '):'lulus';
+    td.nextElementSibling.textContent=(e.data.bukti||[]).join(' · ');
+    td.style.color=e.data.gagal.length?'var(--dn)':'var(--ac)';judul();
+  });
+  layar.forEach(([nama,w,h])=>daftar.forEach(([n,tahap])=>{
+    const kunci=nama+'-'+n+'-'+tahap;
+    el('b-tabel').insertAdjacentHTML('beforeend','<tr><td>'+nama+' '+w+'×'+h+'</td><td>'+SKENARIO[n].nama+'</td><td>'+tahap+'</td><td id="td-'+kunci+'">menunggu</td><td style="font-size:11px"></td></tr>');
+    const f=document.createElement('figure');f.innerHTML='<figcaption style="font-size:12px;margin-bottom:4px">'+nama+' · '+SKENARIO[n].nama+' · '+tahap+'</figcaption>';
+    const i=document.createElement('iframe');i.width=w;i.height=h;i.style.border='1px solid var(--bd)';
+    i.src=location.pathname+'?skenario='+n+'&uji='+tahap+'&kunci='+kunci;
+    f.appendChild(i);el('b-layar').appendChild(f);
+  }));
+}
+
+el('skenario').innerHTML=Object.keys(SKENARIO).map(n=>`<button class="btn bsm" onclick="pilihSkenario('${n}')">${SKENARIO[n].nama}</button>`).join('')
+  +`<a class="btn bsm" id="unduh" download="backup-sintetis.json">Unduh backup sintetis</a><a class="btn bsm" href="?bukti=1">Periksa semua</a>`;
+el('unduh').href=URL.createObjectURL(new Blob([lengkap()],{type:'application/json'}));
+(async()=>{
+  const q=new URLSearchParams(location.search),n=q.get('skenario'),uji=q.get('uji');
+  if(q.get('bukti')){bukaBukti();return;}
+  let gagal;
+  try{
+    // XHR, bukan fetch: fetch menolak file:// walau flag Chrome di README dipakai
+    const html=await new Promise((ya,tidak)=>{
+      const x=new XMLHttpRequest();x.open('GET','../index.html');
+      x.onload=()=>x.responseText?ya(x.responseText):tidak(new Error('index.html kosong'));
+      x.onerror=()=>tidak(new Error('index.html tidak bisa dibaca'));x.send();
+    });
+    const asli=new DOMParser().parseFromString(html,'text/html');
+    ['modal-restore','toast'].forEach(id=>document.body.appendChild(document.importNode(asli.getElementById(id),true)));
+    el('tombol-asli').appendChild(document.importNode(asli.getElementById('sf-backup'),true));
+    await loadAllData();
+    catat('Siap');
+    if(SKENARIO[n]&&uji)gagal=await ujiSkenario(n,uji);
+    else if(SKENARIO[n]){pilihSkenario(n);if(q.get('jalan'))await jalankanRestore();}
+  }catch(e){
+    gagal=[e.message];
+    catat('Gagal: '+e.message+' — file:// butuh server lokal atau flag di tests/README.md');
+  }
+  if(uji)parent.postMessage({uji:q.get('kunci'),gagal:gagal||['skenario tidak dikenal'],bukti},'*');
+})();
+</script>
+</body>
+</html>

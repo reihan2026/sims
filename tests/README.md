@@ -1,0 +1,85 @@
+# Pengujian restore
+
+Semua pengujian memakai data sintetis dan Firestore tiruan di memori
+(`firestore-palsu.js`). Jangan memakai backup asli atau menjalankan restore di
+SIMS produksi untuk menguji.
+
+## Otomatis
+
+```sh
+node --test tests/restore.test.js
+```
+
+Butuh Node 18+ tanpa instalasi paket. Mencakup JSON rusak, validasi tipe (isi baris
+master dan setiap bidang di `RESTORE_ATURAN`), format baris lama, versi dan relasi, backup lama, kegagalan dokumen tambahan
+(ditolak, tanpa konfirmasi, gagal di indeks, gagal verifikasi setelah tertulis),
+kegagalan dan ketiadaan konfirmasi data utama, verifikasi tidak cocok, retry
+(juga setelah halaman dimuat ulang), edit lokal tertunda, dan reload setelah
+verifikasi. Uji cetak menjalankan `printInvDFormal` asli atas hasil restore
+(alamat/telepon berupa angka, teks, dan kosong; tiga tata letak kop, dengan dan
+tanpa logo) dan memeriksa HTML untuk jendela cetak dan PDF. Pembuatan berkas PDF oleh
+html2canvas/jsPDF dan dialog cetak browser tidak termasuk.
+
+Interaksi restore dengan transaksi pembayaran (menunggu yang berjalan, menolak
+yang baru dan mengantre, `_dasar` setelah gagal, tab lain setelah sukses) diuji
+dengan dua klien di `node --test tests/pembayaran/pembayaran.test.js`.
+
+## Tampilan
+
+```sh
+python3 -m http.server 8123 --bind 127.0.0.1
+```
+
+Dari root repo, lalu buka `http://127.0.0.1:8123/tests/restore-ui.html`. Halaman ini memakai modal
+dan tombol dari `index.html` asli.
+
+### Semua skenario sekaligus
+
+Buka `http://127.0.0.1:8123/tests/restore-ui.html?bukti=1`. Setiap skenario dijalankan lewat tombol
+"⬆ Restore" asli di iframe selebar desktop (1280×800) dan ponsel (390×844).
+Yang diperiksa dari hasil render: pesan, tombol (terlihat, tidak tertutup, bisa
+diklik, tulisannya benar), modal tidak melebar, tidak ada penulisan sebelum
+konfirmasi, retry, satu entri log, dan reload hanya setelah verifikasi server.
+Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`, disertai waktu dan versi
+browser. Kolom Bukti memuat pesan dan tombol yang terlihat di tiap tahap serta
+urutan operasi sampai reload (`set data → get data server → reload`); tampilan tiap skenario tetap terlihat di bawahnya untuk tangkapan layar.
+
+Kalau server lokal tidak diizinkan, Chrome bisa membuka berkasnya langsung.
+Pakai profil sementara, jangan profil harian:
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+  --user-data-dir="$(mktemp -d)" --allow-file-access-from-files \
+  --window-size=1400,30000 --virtual-time-budget=60000 \
+  --screenshot=/tmp/restore-ui.png "file://$PWD/tests/restore-ui.html?bukti=1"
+```
+
+Ganti `--screenshot=...` dengan `--dump-dom` untuk mendapat tabel hasil sebagai teks.
+
+Bukti lengkap = `LULUS 36/36` (18 tahap × 2 layar). Catat hasil, tanggal, versi
+Chrome, dan commit di `docs/restore-validation.md`. Selama belum dijalankan,
+tampilan belum boleh disebut terverifikasi.
+
+### Satu per satu
+
+Skenario juga bisa dibuka langsung lewat URL; `&jalan=1` langsung menjalankan
+restore.
+
+| URL | Yang harus terlihat |
+| --- | --- |
+| `?skenario=sukses` | Tanggal, tabel jumlah data, cakupan, tombol "Ganti data dengan backup ini" dan "Batal" |
+| `?skenario=sukses&jalan=1` | Kotak hijau terverifikasi, lalu "RELOAD dipanggil" |
+| `?skenario=lama` | Peringatan tanpa versi, bidang "data sekarang dipertahankan" |
+| `?skenario=rusak` | Pesan JSON rusak, tanpa tombol restore |
+| `?skenario=relasi` | Invoice yang merujuk PO hilang, tanpa tombol restore |
+| `?skenario=master` | Baris master yang rusak, tanpa tombol restore |
+| `?skenario=tipe` | Nomor invoice dan nama item yang salah tipe, tanpa tombol restore |
+| `?skenario=tambahan&jalan=1` | Data utama tidak diubah, status tiap dokumen tambahan, "Coba lagi" |
+| `?skenario=indeks&jalan=1` | Log 2025-12 terverifikasi, indeksnya ditolak, "Coba lagi" |
+| `?skenario=verifikasi&jalan=1` | Konsumsi arsip "tertulis tetapi belum terverifikasi", "Coba lagi" |
+| `?skenario=utama&jalan=1` | Data utama tidak diubah, "Coba lagi" |
+| `?skenario=gantung&jalan=1` | Setelah ±2 detik: belum terverifikasi, "Muat ulang halaman" dan "Coba lagi" |
+
+Pada lima skenario terakhir, "Coba lagi" harus berhasil. Uji juga pemilih file:
+klik "Unduh backup sintetis", lalu "⬆ Restore" dan pilih file itu. Periksa
+tampilan pada lebar desktop dan ponsel (±390 px).

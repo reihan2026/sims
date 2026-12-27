@@ -76,6 +76,88 @@ function _cdPdf(c){
 }
 const _cdB64=/^[A-Za-z0-9+/]+={0,2}$/;
 const _cdPdfUtuh=s=>s.slice(0,1024).includes('%PDF-')&&s.includes('%%EOF');
+// ----- Struktur gambar (s = string biner) -----
+// Ditelusuri dari awal sampai penanda akhir: ukuran gambar, isi gambar, dan akhir berkas
+// harus ada. Pikselnya tidak didekode. Yang masih ditoleransi browser (data tambahan
+// setelah akhir, CRC metadata PNG salah) tidak ditolak, supaya lampirannya tetap terbawa.
+const _cdBil=(s,i,n)=>{let x=0;while(n--)x=x*256+s.charCodeAt(i++);return x;}; // big-endian
+const _cdTabelCrc=[...Array(256)].map((_,c)=>{for(let k=0;k<8;k++)c=(c>>>1)^(c&1?0xEDB88320:0);return c;});
+function _cdCrc(s,i,akhir){let c=-1;for(;i<akhir;i++)c=(c>>>8)^_cdTabelCrc[(c^s.charCodeAt(i))&255];return~c>>>0;}
+function _cdPngUtuh(s){
+  let i=8,ihdr=false,zlib='';
+  while(i+12<=s.length){
+    const n=_cdBil(s,i,4),jenis=s.substr(i+4,4),akhir=i+8+n;
+    if(akhir+4>s.length)return false;
+    if(/^[A-Z]/.test(jenis)&&_cdCrc(s,i+4,akhir)!==_cdBil(s,akhir,4))return false;
+    if(!ihdr){
+      if(jenis!=='IHDR'||n!==13||!_cdBil(s,i+8,4)||!_cdBil(s,i+12,4))return false;
+      ihdr=true;
+    }else if(jenis==='IDAT'){if(zlib.length<8)zlib+=s.slice(i+8,Math.min(akhir,i+16));}
+    else if(jenis==='IEND')return zlib.length>=8&&(zlib.charCodeAt(0)&15)===8&&_cdBil(zlib,0,2)%31===0;
+    i=akhir+4;
+  }
+  return false;
+}
+function _cdJpgUtuh(s){
+  let i=2,dqt=false,sof=false,isi=false;
+  while((i=s.indexOf('\xff',i))>=0){
+    while(s[i]==='\xff')i++;
+    if(i>=s.length)return false;
+    const m=s.charCodeAt(i++);
+    if(m===0xd9)return isi; // akhir gambar
+    if(m<=1||(m>=0xd0&&m<=0xd8))continue; // penanda tanpa isi
+    if(i+2>s.length)return false;
+    const n=_cdBil(s,i,2),akhir=i+n;
+    if(n<2||akhir>s.length)return false;
+    if(m===0xdb)dqt=true;
+    else if(m>=0xc0&&m<=0xcf&&![0xc4,0xc8,0xcc].includes(m)){
+      if(n<11||!_cdBil(s,i+3,2)||!_cdBil(s,i+5,2))return false;
+      sof=true;
+    }else if(m===0xda){
+      if(!sof||!dqt)return false;
+      // Data piksel: berakhir di penanda berikutnya (FF00 dan FFD0–D7 masih bagian data)
+      let j=akhir;
+      while((j=s.indexOf('\xff',j))>=0&&/[\x00\xd0-\xd7]/.test(s[j+1]||''))j+=2;
+      if(j<0)return false;
+      if(j>akhir)isi=true;
+      i=j;continue;
+    }
+    i=akhir;
+  }
+  return false;
+}
+function _cdGifUtuh(s){
+  const b=i=>s.charCodeAt(i),palet=x=>x&128?3<<((x&7)+1):0;
+  let i=13+palet(b(10)),isi=false;
+  const lewati=()=>{let n=0;while(i<s.length&&b(i)){n+=b(i);i+=b(i)+1;}i++;return n;};
+  while(i<s.length){
+    const t=b(i);
+    if(t===0x3b)return isi;
+    if(t===0x21){i+=2;lewati();}
+    else if(t===0x2c){i+=11+palet(b(i+9));if(lewati())isi=true;}
+    else return false;
+  }
+  return false;
+}
+function _cdWebpUtuh(s){
+  const le=i=>_cdBil([3,2,1,0].map(k=>s[i+k]).join(''),0,4);
+  if(s.length<20)return false;
+  const akhir=8+le(4);let isi=false;
+  if(akhir>s.length)return false;
+  for(let i=12;i+8<=akhir;){
+    const n=le(i+4);
+    if(i+8+n>akhir)return false;
+    if(n&&/^(VP8[ L]|ANMF)$/.test(s.substr(i,4)))isi=true;
+    i+=8+n+(n&1);
+  }
+  return isi;
+}
+function _cdGambarUtuh(s){
+  if(s.startsWith('\x89PNG\r\n\x1a\n'))return _cdPngUtuh(s);
+  if(s.startsWith('\xff\xd8\xff'))return _cdJpgUtuh(s);
+  if(/^GIF8[79]a/.test(s))return _cdGifUtuh(s);
+  return/^RIFF[\s\S]{4}WEBP/.test(s)&&_cdWebpUtuh(s);
+}
 // Lampiran = data URL base64 yang isinya memang jenis berkas itu dan tidak terpotong.
 // Jenis di luar PNG/JPG/GIF/WebP/PDF (mis. HEIC) hanya dicek base64-nya. PNG berisi
 // JPG diterima karena browser membaca isi, bukan nama jenisnya.
@@ -87,7 +169,7 @@ function _cdLampiranSah(url){
   if(b.length%4||!_cdB64.test(b))return false;
   let s;try{s=atob(b);}catch(e){return false;}
   if(jenis==='application/pdf')return _cdPdfUtuh(s);
-  if(/^image\/(png|jpe?g|gif|webp)$/.test(jenis))return s.startsWith('\x89PNG\r\n\x1a\n')?s.includes('IEND'):/^(\xff\xd8\xff|GIF8[79]a|RIFF[\s\S]{4}WEBP)/.test(s);
+  if(/^image\/(png|jpe?g|gif|webp)$/.test(jenis))return _cdGambarUtuh(s);
   return s.length>0;
 }
 function _cdBerkasSah(r,x){

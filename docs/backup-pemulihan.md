@@ -57,8 +57,9 @@ bagian dan berkas, serta empat daftar:
 - `tidak_termasuk`: penjelasan cakupan.
 
 Semua dibaca dari server; lampiran di cache browser tidak dipakai. Lampiran harus berupa
-data URL base64 yang isinya memang PNG/JPG/GIF/WebP/PDF; PNG dan PDF juga tidak boleh
-terpotong. Jenis lain (mis. HEIC) hanya dicek base64-nya. PDF BGN dicocokkan dengan
+data URL base64 yang isinya memang PNG/JPG/GIF/WebP/PDF dan tidak terpotong. Struktur
+gambar ditelusuri sampai penanda akhirnya (ukuran, data gambar, CRC untuk PNG), tetapi
+pikselnya tidak didekode. Jenis lain (mis. HEIC) hanya dicek base64-nya. PDF BGN dicocokkan dengan
 SHA-256 di metadatanya. `lengkap: false` membuat nama file memuat
 `TIDAK-LENGKAP`. Sidik manifest mendeteksi kerusakan, bukan pemalsuan; backup
 terlindungi menolak keduanya.
@@ -74,7 +75,8 @@ tidak diubah di server.
 4. Arsip, data Kopra, dan lampiran yang isinya berbeda disamakan.
 5. Dokumen BGN: hanya hari/PDF yang hilang diisi. Hari yang sudah ada tidak ditimpa.
 6. Semua berkas yang dirujuk hasil akhir di server diperiksa ada dan utuh, termasuk yang
-   dipertahankan (SHA-256 untuk PDF BGN). Hanya untuk backup versi 9.
+   dipertahankan (SHA-256 untuk PDF BGN) dan hari BGN lain di indeks server yang tidak
+   dibawa backup. Hanya untuk backup versi 9.
 
 Kalau langkah 5–6 menemukan kekurangan, hasilnya "pemulihan BELUM LENGKAP" beserta
 daftarnya, dan halaman tidak dimuat ulang sendiri. Berkas rusak di server tidak ditimpa:
@@ -219,13 +221,13 @@ Fixture: satu PO aktif + nota, satu PO arsip + lampiran, satu batch Kopra, satu 
 BGN dengan empat PDF dan versi bertanda tangannya. PNG dan PDF-nya sintetis tetapi
 berformat sah; tes membukanya lagi setelah pemulihan. Database-nya tiruan di memori.
 
-Hasil untuk revisi terakhir (validasi lampiran, backup ganda, pemeriksaan berkas akhir).
-Hasil 26 lulus dan `LULUS 40/40` di `docs/backup-validation.md` berasal dari commit
-157939b, sebelum revisi ini.
+Hasil per commit dicatat di `docs/backup-validation.md`. Yang terakhir tercatat, 175/175
+dan `LULUS 56/56`, berasal dari commit 286d54b. Revisi sesudahnya (struktur gambar, hari
+BGN lain di indeks server) belum diuji:
 
-| Pemeriksaan | Hasil |
+| Pemeriksaan revisi sesudah 286d54b | Hasil |
 |---|---|
 | Tes otomatis di atas | belum dijalankan; penulis kode tidak punya terminal |
-| `tests/restore-ui.html?bukti=1` (termasuk tombol ⬇ Backup dan pembukaan PNG/PDF) | belum dijalankan; harapan `LULUS 56/56` |
+| `tests/restore-ui.html?bukti=1` (termasuk tombol ⬇ Backup dan pembukaan PNG/PDF) | belum dijalankan; harapan `LULUS 62/62` |
 | Pemulihan ke emulator Firestore | belum dijalankan |
 | Backup terjadwal di produksi | **belum dipasang** |

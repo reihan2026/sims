@@ -65,7 +65,7 @@ Sesudah restore, PNG dan PDF di server tiruan dibuka sungguhan; PDF memakai pdf.
 CDN yang sama dengan SIMS, jadi **butuh internet** (hanya mengunduh pustaka, tidak ada
 data yang dikirim). Tanpa internet, tahap itu dilaporkan GAGAL.
 
-Bukti lengkap = `LULUS 56/56` (28 tahap × 2 layar). Catat hasil, tanggal, versi
+Bukti lengkap = `LULUS 62/62` (31 tahap × 2 layar). Catat hasil, tanggal, versi
 Chrome, dan commit di `docs/backup-validation.md`. Selama belum dijalankan,
 tampilan belum boleh disebut terverifikasi.
 
@@ -81,9 +81,11 @@ restore.
 | `?skenario=versi9` | Baris Arsip PO, Lampiran & PDF, Kopra, BGN, dan daftar yang tidak termasuk |
 | `?skenario=versi9kurang&jalan=1` | "pemulihan BELUM LENGKAP", daftar paraf dan PDF bertanda tangan, hanya "Muat ulang halaman" |
 | `?skenario=versi9rusak&jalan=1` | "pemulihan BELUM LENGKAP", PDF lpdh rusak dan tidak ditimpa |
+| `?skenario=versi9hari&jalan=1` | "pemulihan BELUM LENGKAP", PDF BGN 2026-01-06 tidak ada walau harinya tidak dibawa backup |
 | `?skenario=versi9gagal&jalan=1` | Data utama sudah dipulihkan, arsip ditolak, "Coba lagi" dan "Muat ulang halaman" |
 | `?skenario=backup` | File backup terunduh dan toast berisi jumlahnya |
 | `?skenario=backupganda` | Peringatan backup tidak lengkap menyebut PO-UJI-1 |
+| `?skenario=backuprusak` | Peringatan backup tidak lengkap menyebut lampiran invv_V1 |
 | `?skenario=lama` | Peringatan tanpa versi, bidang "data sekarang dipertahankan" |
 | `?skenario=rusak` | Pesan JSON rusak, tanpa tombol restore |
 | `?skenario=relasi` | Invoice yang merujuk PO hilang, tanpa tombol restore |

@@ -44,6 +44,8 @@ const serverPdfRusak=serverV9((s,l)=>{
   const k='sims_files/bgn_'+l.bgn_h_20260105.docs.lpdh.key;
   s.bgn_h_20260105=l.bgn_h_20260105;s[k+'_0']=l[k+'_0'];s[k+'_1']={d:'XX',i:1,n:2};
 });
+const serverHariLain=serverV9(s=>{tambahHariBgnSintetis(s);});
+const serverGambarRusak=()=>{const s=serverLengkapSintetis();s['sims_files/invv_V1'].data=pngTerpotongSintetis();return s;};
 const serverGanda=()=>{const s=serverLengkapSintetis();s['sims_arsip/2026-01'].po.push(s.data.po[0]);return s;};
 // set/get   : kait kegagalan sekali pakai [dokumen, hasil | syarat isi]
 // ringkas   : pesan yang harus terlihat sebelum konfirmasi
@@ -62,12 +64,16 @@ const SKENARIO={
     kurang:[/BELUM LENGKAP/,/paraf_M1 tidak ada di backup maupun di server/,/lpdh_v1_ttd_0 tidak ada/]},
   versi9rusak:{nama:'PDF BGN di server rusak',isi:versi9,server:serverPdfRusak,ringkas:[/v9/],
     kurang:[/BELUM LENGKAP/,/BGN 2026-01-05 lpdh: isi PDF di server rusak/,/tidak ditimpa/]},
+  versi9hari:{nama:'PDF hari BGN lain di server hilang',isi:versi9,server:serverHariLain,ringkas:[/v9/],
+    kurang:[/BELUM LENGKAP/,/BGN 2026-01-06 lpdh: berkas bgn_20260106_lpdh_v1_\w+_0 tidak ada di backup maupun di server/]},
   versi9gagal:{nama:'Arsip versi 9 gagal 1x',isi:versi9,server:serverV9(),berkas:true,set:['sims_arsip/2026-01','tolak'],terkunci:true,utamaBerganti:true,
     gagal:[/Data utama sudah dipulihkan, tetapi dokumen lain belum selesai/,/sims_arsip\/2026-01\) — penulisan ditolak/]},
   backup:{nama:'Tombol Backup',server:serverLengkapSintetis,ringkas:[/v9/,/12 berkas/,/1 batch · 2 transfer/,/1 hari/],
     backup:{nama:/^SIMS-backup-\d{4}-\d{2}-\d{2}\.json$/,toast:/2 PO, 12 berkas, 1 batch Kopra, 1 hari BGN/,lengkap:true}},
   backupganda:{nama:'Tombol Backup, PO ganda',server:serverGanda,ringkas:[/v9/,/Backup ini TIDAK lengkap/,/terhitung dua kali/],
     backup:{nama:/^SIMS-backup-TIDAK-LENGKAP-/,toast:/TIDAK lengkap/,dialog:/aktif sekaligus arsip.*PO-UJI-1/,lengkap:false}},
+  backuprusak:{nama:'Tombol Backup, gambar terpotong',server:serverGambarRusak,ringkas:[/v9/,/Backup ini TIDAK lengkap/,/invv_V1/],
+    backup:{nama:/^SIMS-backup-TIDAK-LENGKAP-/,toast:/TIDAK lengkap/,dialog:/invv_V1 — Invoice vendor INV-V-001 \(isi tidak sah\)/,lengkap:false}},
   lama:{nama:'Backup lama',isi:()=>JSON.stringify(backupLamaSintetis()),ringkas:[/tanpa nomor versi/,/data sekarang dipertahankan/]},
   rusak:{nama:'JSON rusak',isi:()=>'{"po":[',tolak:[/JSON rusak/,/Tidak ada data yang diubah/]},
   relasi:{nama:'Relasi putus',isi:ubahan(b=>{b.invv[0].po_id='HILANG';}),tolak:[/merujuk PO yang tidak ada/]},
@@ -149,10 +155,11 @@ async function klikJalan(){el('restore-jalan').click();await sampai(()=>!_rsJob.
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 async function bukaBerkas(gagal){
   const isi=id=>palsu.dok.get('sims_files/'+id)||{};
-  for(const id of ['nota_I1','invv_V1','kop_M1']){
-    const lebar=await new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth);i.onerror=()=>r(0);i.src=isi(id).data||'data:,';});
-    if(lebar!==8)gagal.push('gambar '+id+' tidak bisa dibuka');
-  }
+  const lebar=url=>new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth);i.onerror=()=>r(0);i.src=url||'data:,';});
+  for(const id of ['nota_I1','invv_V1','kop_M1'])if(await lebar(isi(id).data)!==8)gagal.push('gambar '+id+' tidak bisa dibuka');
+  // Contoh gambar di tes otomatis harus dinilai sama oleh browser
+  if(await lebar(jpegSintetis())!==8)gagal.push('JPEG sintetis tidak bisa dibuka');
+  if(await lebar(pngTerpotongSintetis()))gagal.push('PNG terpotong ternyata bisa dibuka');
   await new Promise((ya,tidak)=>{const s=document.createElement('script');s.src=PDFJS+'pdf.min.js';s.onload=ya;s.onerror=()=>tidak(new Error('pdf.js tidak termuat (butuh internet), PDF belum diperiksa'));document.head.appendChild(s);});
   pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';
   const pdf=[['INV-V-002 sintetis',(isi('invv_VX').data||'').split(',')[1]||''],

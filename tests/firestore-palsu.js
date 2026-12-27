@@ -123,6 +123,15 @@ function pngSintetis(r,g,b){
   const zlib='\x78\x01\x01'+String.fromCharCode(n&255,n>>8&255,~n&255,~n>>8&255)+mentah+u32(e<<16|a);
   return'data:image/png;base64,'+btoa('\x89PNG\r\n\x1a\n'+potong('IHDR',u32(sisi)+u32(sisi)+'\x08\x02\x00\x00\x00')+potong('IDAT',zlib)+potong('IEND',''));
 }
+// JPEG abu-abu 8x8 (baseline, satu blok) sebagai data URL.
+function jpegSintetis(){
+  const huffman=kelas=>'\xff\xc4\x00\x14'+kelas+'\x01'+'\x00'.repeat(15)+'\x00'; // satu kode: 0 → simbol 0
+  return'data:image/jpeg;base64,'+btoa('\xff\xd8\xff\xdb\x00\x43\x00'+'\x01'.repeat(64)
+    +'\xff\xc0\x00\x0b\x08\x00\x08\x00\x08\x01\x01\x11\x00'+huffman('\x00')+huffman('\x10')
+    +'\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00'+'\x3f'+'\xff\xd9');
+}
+// Hanya tanda pengenal PNG + teks IEND: tidak bisa dibuka sebagai gambar.
+const pngTerpotongSintetis=()=>'data:image/png;base64,'+btoa('\x89PNG\r\n\x1a\nIEND');
 // PDF satu halaman berisi `teks` (tanpa tanda kurung), sebagai string biner.
 function pdfSintetis(teks){
   const isi='BT /F1 18 Tf 30 100 Td ('+teks+') Tj ET',mulai=[];
@@ -193,6 +202,15 @@ function serverLengkapSintetis(){
   s.bgn_idx={hari:{'2026-01-05':{status:'Disetujui',nx:0,n:4,ada:true}},last:'2026-01-05'};
   s.bgn_cfg={owner_uid:'uji',owner_email:'RAHASIA@example.test',dapur_emails:['RAHASIA@example.test'],settings:{nama_ttd:'Pemilik Uji',notify_url:'RAHASIA-url',notify_token:'RAHASIA-token'}};
   s.bgn_ttd_uji={png:TTD_UJI,w:8,h:8};
+  return s;
+}
+// Menambah hari BGN 2026-01-06 (salinan 2026-01-05) yang tercatat di indeks server `s`;
+// PDF-nya hanya ikut kalau denganBerkas.
+function tambahHariBgnSintetis(s,denganBerkas){
+  const l=serverLengkapSintetis(),ganti=t=>t.replace(/20260105/g,'20260106').replace(/2026-01-05/g,'2026-01-06');
+  s.bgn_h_20260106=JSON.parse(ganti(JSON.stringify(l.bgn_h_20260105)));
+  s.bgn_idx={hari:{...(s.bgn_idx||{}).hari,'2026-01-06':{status:'Disetujui',nx:0,n:4,ada:true}},last:'2026-01-06'};
+  if(denganBerkas)Object.keys(l).filter(k=>k.startsWith('sims_files/bgn_20260105_')).forEach(k=>{s[ganti(k)]=l[k];});
   return s;
 }
 // Backup versi 9 untuk uji tampilan, dibentuk buatCadangan asli (butuh js/cadangan.js).

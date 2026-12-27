@@ -529,7 +529,20 @@ async function _rsPeriksaBerkas(job,lapor){
     if(h)hari.add(h);
     if(id&&!(await _rsBaca(id)))belum.push(x.dipakai+': dokumen '+x.kunci+' tidak ada di backup maupun di server.');
   }
-  for(const h of hari){const x=await _rsBaca('bgn_h_'+h);if(x)c.bgn.hari[h]=x;} // yang ditolak rules sudah dilaporkan
+  // Hari lain yang sudah ada di server ikut dipertahankan, jadi PDF-nya juga diperiksa
+  let idx=null;
+  try{idx=await _rsBaca('bgn_idx');}
+  catch(e){
+    if(e.code!=='permission-denied')throw e;
+    belum.push('Indeks Dokumen BGN tidak boleh dibaca akun ini, jadi hari BGN di luar backup belum diperiksa.');
+  }
+  const diIndeks=new Set(Object.keys((idx&&idx.hari)||{}).map(t=>t.replace(/-/g,'')).filter(t=>/^\d{8}$/.test(t)));
+  diIndeks.forEach(h=>hari.add(h));
+  for(const h of [...hari].sort()){
+    const x=await _rsBaca('bgn_h_'+h);
+    if(x)c.bgn.hari[h]=x; // yang ditolak rules atau tercatat hilang sudah dilaporkan
+    else if(diIndeks.has(h)&&!M.hilang.some(y=>_rsObj(y)&&y.kunci==='sims/bgn_h_'+h))belum.push('Dokumen BGN '+_cdIso(h)+' tercatat di indeks server, tetapi dokumen sims/bgn_h_'+h+' tidak ada.');
+  }
   const rujukan=_cdRujukan(c);let n=0,galat=null;
   await _cdPar(rujukan,async r=>{
     if(galat)return; // dilempar setelah semua berhenti, supaya lapor() tidak menimpa pesan gagal

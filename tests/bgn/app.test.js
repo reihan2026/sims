@@ -5,6 +5,8 @@ const fs=require('fs');
 const path=require('path');
 const FX=require('./fixture.js');
 const muat=require('./muat-app.js');
+const MEMORI=require('./memori-db.js');
+const alur=require('./alur.js');
 
 function render(peran,day){const a=muat(peran);a._bg.day=day;const root={innerHTML:''};a._bRenderHari(root);return root.innerHTML;}
 const status=day=>{const a=muat('tim');a._bg.day=day;return a._bStatusHitung(day,a._bHasil());};
@@ -78,6 +80,12 @@ test('simpan dengan alasan kosong berhenti sebelum menyentuh database',async()=>
   a._bg.preview={H:{x:1},tgl:FX.TGL,signed:{}};
   await a.bgnSimpanTtd(); // db undefined: akses apa pun akan tercatat sebagai "Gagal menyimpan"
   assert.equal(a.toast.length,1);assert.match(a.toast[0].m,/^Tulis alasan/);
+});
+
+test('alur penuh di db memori (tanpa rules)',async t=>{
+  const db=MEMORI.buat();
+  await db.collection('sims').doc('bgn_cfg').set(FX.CFG);
+  await alur(t,{db:()=>db,firebase:MEMORI.firebase,baca:async(kol,id)=>(await db.collection(kol).doc(id).get()).data()});
 });
 
 test('aksi pemilik diabaikan untuk tim dan dapur',async()=>{

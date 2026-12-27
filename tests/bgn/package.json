@@ -4,7 +4,7 @@
   "description": "Tes akses Dokumen BGN dengan data sintetis (tidak ikut dimuat aplikasi)",
   "scripts": {
     "test:app": "node --test app.test.js",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-sims-bgn \"node --test rules.test.js\"",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-sims-bgn \"node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=hasil-rules.tap rules.test.js\"",
     "test": "npm run test:app && npm run test:rules"
   },
   "devDependencies": {

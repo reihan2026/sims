@@ -1,0 +1,3 @@
+# Keluaran tes disimpan apa adanya; lewati pemeriksaan spasi (git diff --check)
+docs/bgn-emulator-result.txt -whitespace
+tests/bgn/hasil-rules.tap -whitespace

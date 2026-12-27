@@ -36,9 +36,23 @@ node --test tests/bgn/app.test.js          # tanpa instalasi
 cd tests/bgn && npm install && npm test    # termasuk emulator; perlu Java
 ```
 
-Tampilan: jalankan `python3 -m http.server` di akar repo, buka
-`/tests/bgn/preview.html`, periksa tiap peran dan kasus. Halaman itu tidak
-terhubung ke Firebase.
+Firebase CLI tidak perlu ada di PATH: `npm install` memasangnya dan `npm test`
+memakainya. Emulator membuka port 127.0.0.1:8085, jadi tidak jalan di sandbox yang
+melarang `listen`. Keluaran per tes tersimpan di `tests/bgn/hasil-rules.tap`;
+enam langkah alur penuh tercatat sebagai `LULUS 1` sampai `LULUS 6`. Alur yang sama
+juga jalan tanpa emulator di `app.test.js`, tetapi di sana rules tidak ditegakkan.
+
+Tampilan: jalankan `python3 -m http.server` di akar repo, lalu buka
+`http://localhost:8000/tests/bgn/preview.html`. Halaman itu tidak terhubung ke
+Firebase.
+
+- `?peran=dapur&kasus=alur&auto=1` menjalankan alur ketiga peran lewat tombol yang
+  tampil, dengan PDF sintetis asli: unggah empat dokumen, modal selisih, alasan
+  kosong ditolak, setujui, unduh, unggah ulang, tolak. Hasil akhirnya `LULUS` atau
+  `GAGAL` di halaman dan judul tab. Perlu internet untuk pdf.js dan pdf-lib.
+- `?peran=dapur&kasus=alur` adalah alur yang sama secara manual.
+
+Hasil pengujian yang sudah ada dan yang masih kurang: `docs/bgn-validation.md`.
 
 ## Rilis
 

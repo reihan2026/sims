@@ -3,9 +3,9 @@ const test=require('node:test');
 const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
 const compat=require('firebase/compat/app');
 require('firebase/compat/firestore');
-const assert=require('node:assert/strict');
 const FX=require('./fixture.js');
 const muat=require('./muat-app.js');
+const alur=require('./alur.js');
 
 const firebase=compat.default||compat;
 const FV=firebase.firestore.FieldValue;
@@ -140,34 +140,5 @@ test('indeks hari: status akhir hanya dari pemilik, satu hari per tulis',async()
   await assertSucceeds(set('pemilik',{[FX.TGL]:{status:'Disetujui'}},FX.TGL));
 });
 
-// Kode aplikasi asli (js/bgn.js) dijalankan terhadap rules; hanya pembacaan PDF ditiru.
-test('alur penuh: dapur unggah 4, pemilik setujui selisih, dapur unduh, unggah ulang, tolak',async()=>{
-  const app=(p,x)=>muat(p,Object.assign({db:db(p),firebase},x));
-  const berkas=(j,isi)=>({name:j+'.pdf',type:'application/pdf',size:isi.length,arrayBuffer:async()=>new TextEncoder().encode(isi).buffer});
-  const dapur=app('dapur');
-  for(const j of FX.JENIS){dapur.stubPdf(j,FX.parsed(j));assert.match(await dapur._bUploadSatu(berkas(j,'asli '+j)),/^✓/);}
-  let d=await baca('sims',H);
-  assert.deepEqual(Object.keys(d.docs).sort(),FX.JENIS.slice().sort());assert.equal(d.histori.length,4);
-
-  const pemilik=app('pemilik',{isi:{'bgn-alasan-selisih':{value:'alasan sintetis',focus(){}}},jawabPrompt:'perbaiki'});
-  const signed={};FX.JENIS.forEach(j=>{signed[j]={bytes:new TextEncoder().encode('ttd '+j),pos:null,versi:1};});
-  pemilik._bg.preview={H:{x:1,w:0},tgl:FX.TGL,signed,acuan:FX.acuan()};
-  await pemilik.bgnSimpanTtd();
-  assert.deepEqual(pemilik.toast.filter(t=>t.err),[]);
-  d=await baca('sims',H);
-  assert.ok(pemilik._bDisetujui(d));assert.equal(d.approved.selisih.alasan,'alasan sintetis');
-  assert.equal(d.histori.at(-1).a,'setuju_selisih');
-  assert.equal((await baca('sims','bgn_idx')).hari[FX.TGL].status,'Disetujui');
-
-  for(const j of FX.JENIS)assert.equal(new TextDecoder().decode(await dapur._bAmbilFile(d.signed[j].key,d.signed[j].n)),'ttd '+j);
-
-  dapur.stubPdf('lpdh',FX.parsed('lpdh'));
-  assert.match(await dapur._bUploadSatu(berkas('lpdh','revisi lpdh')),/versi 2/);
-  d=await baca('sims',H);
-  assert.ok(d.approved);assert.ok(!dapur._bDisetujui(d));
-
-  pemilik._bg.day=d;await pemilik.bgnTolak();
-  assert.deepEqual(pemilik.toast.filter(t=>t.err),[]);
-  d=await baca('sims',H);
-  assert.ok(pemilik._bTolakAktif(d));assert.equal(d.histori.at(-1).a,'tolak');
-});
+// Kode aplikasi asli (js/bgn.js) dijalankan terhadap rules; langkahnya di alur.js.
+test('alur penuh: dapur unggah 4, pemilik setujui selisih, dapur unduh, unggah ulang, tolak',t=>alur(t,{db,firebase,baca}));

@@ -120,9 +120,27 @@
   }
   async function cekModal(ponsel){
     nav('rekening');nav('daftar-po');
-    for(const id of ['modal-rek','modal-vendor-saya','modal-invv','modal-bayar-invv']){
-      openModal(id);await tunda(50);
-      const m=$('#'+id+' .modal'),r=m.getBoundingClientRect();
+    // Dibuka lewat fungsi yang dipakai tombolnya, jadi isian terisi seperti aslinya
+    const MODAL=[
+      ['modal-rek',()=>openModalRek(),['rek-nama','rek-pj','rek-no']],
+      ['modal-vendor-saya',()=>openModalVendorSaya(),['vs-nama','vs-telp','vs-alamat','vs-kop-file','vs-kop-layout','vs-kop-warna','vs-kop-logo-pos','vs-kop-logo-size','vs-kop-teks','vs-paraf-file']],
+      ['modal-invv',()=>openNewInvV(''),['invv-no','invv-tgl','invv-vendor','invv-po','invv-total','invv-jatuh','invv-ongkir','invv-cat','invv-file']],
+      ['modal-bayar-invv',()=>openBayarInvV('V1'),['bayar-invv-jml','bayar-invv-tgl','bayar-invv-rek','bayar-invv-cat']]];
+    for(const [id,buka,isian] of MODAL){
+      buka();await tunda(50);
+      const m=$('#'+id+' .modal'),r=m.getBoundingClientRect(),mb=m.querySelector('.mb');
+      cek(mb.scrollWidth<=mb.clientWidth+1,id+': isi modal harus digeser ke samping');
+      for(const f of isian){
+        const e=$('#'+id+' #'+f);
+        if(!e){cek(false,id+': isian '+f+' tidak ada');continue;}
+        e.scrollIntoView({block:'center'});
+        const l=e.closest('.fg').querySelector('.lbl');
+        cek(tersentuh(e),id+': isian '+f+' tidak terlihat atau tertutup');
+        cek(l&&l.textContent.trim()&&tersentuh(l),id+': label '+f+' tidak terlihat bersama isiannya');
+        if(ponsel)cek(e.getBoundingClientRect().height>=43.9,id+': isian '+f+' di bawah 44px');
+      }
+      // Setelah isi digulir, judul dan tombol tutup harus tetap di tempat
+      cek(tersentuh(m.querySelector('.mht'))&&tersentuh(m.querySelector('.mh .btn')),id+': judul atau tombol tutup ikut bergulir');
       cek(r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&m.scrollWidth<=m.clientWidth+1,id+': keluar dari layar');
       cek($$('#'+id+' .mf .btn').filter(ada).every(tersentuh)&&$$('#'+id+' .mf .btn').some(ada),id+': tombol footer tertutup');
       if(ponsel){

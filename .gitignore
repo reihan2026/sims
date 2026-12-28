@@ -6,3 +6,5 @@ SIMS-backup-*.json
 *.simsbk
 *.simsbk.sementara
 firestore-debug.log
+# Halaman uji buatan tests/ponsel/buat-uji.js
+.uji-ponsel/

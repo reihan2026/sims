@@ -17,10 +17,12 @@ Jalankan ulang perintah di atas setelah mengubah `index.html` atau CSS. Tanpa me
 ```
 
 Ganti `--dump-dom` dengan `--screenshot=/tmp/sims-ponsel.png` untuk gambar.
+Kalau `/tmp` tidak boleh ditulis, pakai `.uji-ponsel` di root repo (diabaikan git) sebagai
+folder tujuan, dan sesuaikan alamat berkas serta `--user-data-dir` di perintah di atas.
 
 Yang diperiksa: judul header, nav bawah dan penanda aktif, buka/tutup menu (Menu,
 overlay, Escape, pilih halaman) beserta fokus dan kunci scroll, back/forward, detail PO,
-modal, mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman. Di ponsel juga:
+modal (setiap isian terlihat bersama labelnya, judul dan footer tetap), mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman. Di ponsel juga:
 KPI, agenda, dan PO aktif di dashboard; filter, tombol kartu, dan menu ⋯ di Daftar PO dan
 kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO.
 

@@ -6,13 +6,13 @@ node tests/ponsel/buat-uji.js /tmp/sims-ponsel
 
 Buka `ringkasan.html` yang dicetak, langsung sebagai `file://`. `index.html`,
 `css/style.css`, dan `js/` yang asli dijalankan dengan Firebase tiruan dan data
-sintetis di desktop 1280×800, ponsel 390×844, dan ponsel kecil 320×700, masing-masing
-untuk akun tim dan akun dapur. Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`.
+sintetis di desktop 1280×800, laptop 1024×768, ponsel 390×844, dan ponsel kecil 320×700,
+masing-masing untuk akun tim dan akun dapur. Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`.
 Jalankan ulang perintah di atas setelah mengubah `index.html` atau CSS. Tanpa membuka jendela:
 
 ```sh
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
-  --user-data-dir="$(mktemp -d)" --window-size=1400,5200 --virtual-time-budget=120000 \
+  --user-data-dir="$(mktemp -d)" --window-size=1400,7000 --virtual-time-budget=180000 \
   --dump-dom "file:///tmp/sims-ponsel/ringkasan.html"
 ```
 
@@ -24,7 +24,9 @@ Yang diperiksa: judul header, nav bawah dan penanda aktif, buka/tutup menu (Menu
 overlay, Escape, pilih halaman) beserta fokus dan kunci scroll, back/forward, detail PO,
 modal (setiap isian terlihat bersama labelnya, judul dan footer tetap), mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman. Di ponsel juga:
 KPI, agenda, dan PO aktif di dashboard; filter, tombol kartu, dan menu ⋯ di Daftar PO dan
-kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO.
+kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO. Di desktop dan
+laptop: enam kartu KPI terpisah beserta susunan barisnya, kontras teks kepala halaman, filter
+dan sidebar, agenda di layar pertama, dan PO aktif tanpa geser samping.
 
 Batasnya: semua script eksternal dan Google Fonts dibuang, jadi grafik kosong dan
 lebar huruf sedikit berbeda. Di iframe `env(safe-area-inset-*)` selalu 0 dan Escape berupa event

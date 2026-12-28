@@ -31,7 +31,7 @@ const ringkasan=`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><tit
 <style>body{font:14px sans-serif;padding:16px}td,th{border:1px solid #ccc;padding:5px 8px;text-align:left;vertical-align:top}table{border-collapse:collapse;margin:12px 0}iframe{border:1px solid #999;display:block;margin-top:4px}figure{margin:16px 0}</style></head><body>
 <h2 id="judul">BERJALAN</h2><table><thead><tr><th>Layar</th><th>Akun</th><th>Hasil</th></tr></thead><tbody id="tabel"></tbody></table><div id="layar"></div>
 <script>
-const LAYAR=[['Desktop',1280,800],['Ponsel',390,844],['Ponsel kecil',320,700]];
+const LAYAR=[['Desktop',1280,800],['Laptop',1024,768],['Ponsel',390,844],['Ponsel kecil',320,700]];
 const uji=LAYAR.flatMap(l=>['tim','dapur'].map(akun=>[...l,akun]));
 const el=id=>document.getElementById(id);
 function jalankan([nama,w,h,akun]){
@@ -42,6 +42,8 @@ function jalankan([nama,w,h,akun]){
     function akhir(d){clearTimeout(batas);removeEventListener('message',terima);selesai(d);}
     function terima(e){if(e.source===i.contentWindow&&e.data&&e.data.ponsel)akhir(e.data);}
     addEventListener('message',terima);f.appendChild(i);el('layar').appendChild(f);
+    // Iframe yang jauh di bawah viewport dapat menunda transisi/fokus di Chrome headless.
+    f.scrollIntoView({block:'start'});
   });
 }
 (async()=>{

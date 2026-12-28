@@ -154,8 +154,8 @@
     cek(getComputedStyle(document.body).overflowY!=='hidden','scroll tetap terkunci setelah modal ditutup');
   }
   // Hasil render halaman operasional: terbaca tanpa geser samping, tombol bisa disentuh
+  const muat=e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1;};
   async function cekOperasional(){
-    const muat=e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1;};
     const sentuh=async(e,apa)=>{
       if(!e){cek(false,apa+': tidak ada');return;}
       e.scrollIntoView({block:'center'});await tunda(30);
@@ -227,7 +227,40 @@
     cek(ada($('#sidebar'))&&s.left===0&&s.width===220&&$('.main').getBoundingClientRect().left===220,'tata letak sidebar desktop berubah');
     cek(!ada($('#overlay')),'overlay tampil di desktop');
     if(dapur)return;
+    await cekDashDesktop();
     nav('daftar-po');cek(getComputedStyle($('#srch')).fontSize==='12px','ukuran isian desktop berubah');
+  }
+  // Rasio kontras WCAG antara teks dan latar yang benar-benar dirender di belakangnya
+  function kontras(e){
+    const angka=w=>(w.match(/[\d.]+/g)||[]).map(Number);
+    const terang=w=>{const [r,g,b]=angka(w).slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4);});return .2126*r+.7152*g+.0722*b;};
+    let p=e,latar='rgb(255,255,255)';
+    for(;p;p=p.parentElement){const w=getComputedStyle(p).backgroundColor,n=angka(w);if(n.length===3||n[3]===1){latar=w;break;}}
+    const a=terang(getComputedStyle(e).color),b=terang(latar);
+    return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  }
+  async function cekDashDesktop(){
+    nav('dash');window.scrollTo(0,0);await tunda(200);
+    const kpi=$$('.kpi'),r=kpi.map(e=>e.getBoundingClientRect());
+    cek($$('.kpi-l').map(e=>e.textContent).join('|')==='Keluar hari ini · ke vendor|Masuk hari ini · dari dapur|Estimasi margin|Tagihan vendor|Piutang dapur|Harga belum diisi','dash: metrik KPI hilang atau berubah urutan');
+    cek($$('.kpi-v').every(muat),'dash: angka KPI terpotong');
+    if(r.length===6){
+      const pisah=(a,b)=>b.left-a.right>=8||a.left-b.right>=8||b.top-a.bottom>=8||a.top-b.bottom>=8;
+      cek(r.every((a,i)=>r.slice(i+1).every(b=>pisah(a,b))),'dash: kartu KPI menempel atau bertumpuk');
+      const baris=innerWidth>=1101?[0,0,1,1,1,1]:[0,0,1,1,2,2],puncak=[...new Set(r.map(x=>Math.round(x.top)))];
+      cek(r.map(x=>puncak.indexOf(Math.round(x.top))).join()===baris.join(),'dash: susunan baris KPI '+r.map(x=>Math.round(x.top)));
+      const latar=kpi.map(e=>getComputedStyle(e).backgroundColor);
+      cek(new Set(latar.slice(0,3)).size===3&&new Set(latar.slice(2)).size===1,'dash: dua kartu kas hari ini tidak dibedakan');
+    }
+    const ph=$('#page-dash .ph'),filter=$('#dash-dapur-filter'),aksi=$('#page-dash .ph .bp');
+    cek(getComputedStyle(ph).backgroundColor===getComputedStyle($('#sidebar')).backgroundColor,'dash: kepala halaman tidak menyatu dengan sidebar');
+    for(const [e,apa] of [[ph.querySelector('.ph-t'),'judul'],[$('#hdr-date'),'tanggal'],[filter,'filter dapur'],[aksi,'Input PO'],[$('.ni.active'),'menu aktif'],[$('.nsec'),'judul grup menu']])
+      cek(ada(e)&&kontras(e)>=4.5,'dash: '+apa+' tidak terbaca');
+    cek(tersentuh(filter)&&tersentuh(aksi),'dash: filter atau Input PO tertutup');
+    cek(ph.getBoundingClientRect().right-aksi.getBoundingClientRect().right<=32,'dash: aksi kepala halaman tidak di kanan');
+    cek(ada($('.ag-hdr'))&&$('.ag-hdr').getBoundingClientRect().bottom<=innerHeight,'dash: agenda tidak terlihat di layar pertama');
+    const tabel=$('#dash-att>div');
+    cek(tabel&&tabel.scrollWidth<=tabel.clientWidth+1,'dash: PO aktif harus digeser ke samping');
   }
 
   window.addEventListener('load',async()=>{

@@ -132,6 +132,7 @@ function toggleAgendaSec(id){
     body.classList.add('collapsed');
     if(arrow)arrow.textContent='▼';
   }
+  arrow?.closest('.agenda-sec-hdr')?.setAttribute('aria-expanded',String(isCollapsed));
 }
 function openKbb(id,event){
   event.stopPropagation();
@@ -139,15 +140,16 @@ function openKbb(id,event){
   const menu=document.getElementById(id);if(!menu)return;
   const btn=event.currentTarget;
   const r=btn.getBoundingClientRect();
-  const menuW=Math.max(menu.offsetWidth||160,160);
-  let left=r.right-menuW;
-  if(left<8)left=8;
-  if(left+menuW>window.innerWidth-8)left=window.innerWidth-8-menuW;
-  menu.style.left=left+'px';
+  // Tampilkan dulu di pojok supaya lebar & tinggi yang diukur sebenarnya, baru dijepit ke layar
+  menu.style.left='0px';
   menu.style.right='auto';
-  // Show first to measure real height, then clamp vertically
   menu.style.top='0px';
   menu.classList.add('open');
+  const menuW=Math.max(menu.offsetWidth,160);
+  let left=r.right-menuW;
+  if(left+menuW>window.innerWidth-8)left=window.innerWidth-8-menuW;
+  if(left<8)left=8;
+  menu.style.left=left+'px';
   const menuH=menu.offsetHeight;
   let top=r.bottom+4;
   if(top+menuH>window.innerHeight-8)top=r.top-menuH-4;

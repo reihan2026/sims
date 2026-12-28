@@ -1102,7 +1102,7 @@ function renderInvV(){
         ${ptCBReady?`<button class="btn bsm bpu" onclick="openCashback('${iv.id}')">💰 Cashback</button>`:''}
         <button class="btn bsm bi" onclick="showInvVDetail('${iv.id}')">Detail</button>
         <div class="kbb">
-          <button class="kbb-btn" onclick="openKbb('kbb-invv-${iv.id}',event)">⋯</button>
+          <button class="kbb-btn" aria-label="Aksi lain ${iv.no}" onclick="openKbb('kbb-invv-${iv.id}',event)">⋯</button>
           <div class="kbb-menu" id="kbb-invv-${iv.id}">
             <button class="kirim-ui" onclick="openKirimInvV('${iv.id}')">Update kirim</button>
             <button onclick="openEditInvV('${iv.id}')">Edit qty/harga</button>

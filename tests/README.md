@@ -20,7 +20,9 @@ Ganti `--dump-dom` dengan `--screenshot=/tmp/sims-ponsel.png` untuk gambar.
 
 Yang diperiksa: judul header, nav bawah dan penanda aktif, buka/tutup menu (Menu,
 overlay, Escape, pilih halaman) beserta fokus dan kunci scroll, back/forward, detail PO,
-modal, mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman.
+modal, mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman. Di ponsel juga:
+KPI, agenda, dan PO aktif di dashboard; filter, tombol kartu, dan menu ⋯ di Daftar PO dan
+kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO.
 
 Batasnya: semua script eksternal dan Google Fonts dibuang, jadi grafik kosong dan
 lebar huruf sedikit berbeda. Di iframe `env(safe-area-inset-*)` selalu 0 dan Escape berupa event

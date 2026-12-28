@@ -120,7 +120,7 @@
   }
   async function cekModal(ponsel){
     nav('rekening');nav('daftar-po');
-    for(const id of ['modal-rek','modal-vendor-saya']){
+    for(const id of ['modal-rek','modal-vendor-saya','modal-invv','modal-bayar-invv']){
       openModal(id);await tunda(50);
       const m=$('#'+id+' .modal'),r=m.getBoundingClientRect();
       cek(r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&m.scrollWidth<=m.clientWidth+1,id+': keluar dari layar');
@@ -134,6 +134,53 @@
       cek(_currentPage==='daftar-po',id+': back memindahkan halaman');
     }
     cek(getComputedStyle(document.body).overflowY!=='hidden','scroll tetap terkunci setelah modal ditutup');
+  }
+  // Hasil render halaman operasional: terbaca tanpa geser samping, tombol bisa disentuh
+  async function cekOperasional(){
+    const muat=e=>{const r=e.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&e.scrollWidth<=e.clientWidth+1;};
+    const sentuh=async(e,apa)=>{
+      if(!e){cek(false,apa+': tidak ada');return;}
+      e.scrollIntoView({block:'center'});await tunda(30);
+      cek(tersentuh(e)&&e.getBoundingClientRect().height>=43.9,apa+': tertutup atau di bawah 44px');
+    };
+    nav('dash');await tunda(50);
+    cek($$('.kpi').length===6&&$$('.kpi-v').every(muat),'dash: angka KPI hilang atau terpotong');
+    await sentuh($('#dash-dapur-filter'),'dash: filter dapur');
+    await sentuh($('#page-dash .ph .bp'),'dash: Input PO');
+    const bagian=$('.agenda-sec-hdr');await sentuh(bagian,'dash: judul agenda');
+    if(bagian){
+      const isi=document.getElementById(bagian.getAttribute('aria-controls'));
+      cek(!ada(isi.querySelector('.btn')),'dash: tombol agenda terlipat masih bisa difokus');
+      bagian.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));await tunda(300);
+      cek(bagian.getAttribute('aria-expanded')==='true','dash: agenda tidak terbuka dengan Enter');
+      await sentuh(isi.querySelector('.btn'),'dash: aksi agenda');
+    }
+    const kotak=$('#dash-att>div');
+    cek(kotak&&kotak.scrollWidth<=kotak.clientWidth+1,'dash: PO aktif harus digeser ke samping');
+    await sentuh($('#dash-att .btn'),'dash: Detail PO aktif');
+
+    for(const [n,daftar,kartu] of [['daftar-po','daftar-list','.po-card'],['inv-vendor','invv-list','.inv-card'],['inv-dapur','invd-list','.inv-card']]){
+      nav(n);await tunda(50);
+      for(const e of $$('#page-'+n+' .ph .btn,#page-'+n+' .fbar input,#page-'+n+' .fbar select').filter(ada))await sentuh(e,n+': '+(e.id||e.textContent));
+      const k=$('#'+daftar+' '+kartu);
+      cek(k&&muat(k),n+': kartu terpotong');
+      const tombol=k?[...k.querySelectorAll('.btn,.kbb-btn')].filter(ada):[];
+      cek(tombol.length>=3&&tombol.every(muat),n+': tombol kartu hilang atau terpotong');
+      for(const b of tombol)await sentuh(b,n+': tombol kartu '+b.textContent);
+      const lain=k&&k.querySelector('.kbb-btn');
+      if(lain){
+        lain.click();await tunda(30);
+        const m=k.querySelector('.kbb-menu'),r=m.getBoundingClientRect();
+        cek(ada(m)&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight,n+': menu aksi lain keluar layar');
+        document.body.click();
+      }
+    }
+
+    nav('po-baru');switchTab(0);await tunda(50);cekLebar('po-baru manual');
+    const sel=$$('#manual-tbody tr:first-child td[data-l]');
+    cek(sel.length===9&&sel.every(td=>ada(td.firstElementChild)&&muat(td)&&getComputedStyle(td,'::before').display==='block'),'po-baru: isian atau label item tidak tampil');
+    window.scrollTo(0,0);await tunda(30);
+    cek($$('.form-act .btn').every(b=>tersentuh(b)&&ukuran44(b)),'po-baru: Batal/Simpan PO tidak terjangkau dari atas form');
   }
   async function cekPonsel(){
     const harap=dapur?['bgn','menu']:[...PINTASAN,'menu'],tampil=$$('.bn').filter(ada);
@@ -172,6 +219,7 @@
         nav('dash');await tunda(50);cekHalaman('bgn',ponsel);
         cek(_currentPage==='bgn','akun dapur bisa membuka Dashboard');
       }else{
+        if(ponsel)await cekOperasional();
         await cekRiwayat(ponsel);await cekModal(ponsel);await cekSemuaHalaman(ponsel);
         nav('dash');
       }

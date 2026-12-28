@@ -15,16 +15,17 @@ function initPOForm(){
 function switchTab(idx){activeTab=idx;[0,1,2,3].forEach(i=>{const t=document.getElementById('tab-'+i);if(t)t.style.display=i===idx?'block':'none';const st=document.querySelector('#imp-steps .step[data-tab="'+i+'"]');if(st)st.classList.toggle('active',i===idx);});}
 function createItemRow(rowId,tbodyId,d){
   const tr=document.createElement('tr');tr.id=rowId;
-  tr.innerHTML=`<td><input type="text" value="${d?.hari||''}" placeholder="Senin 20 Apr" id="${rowId}-h" style="width:105px"></td>
-    <td><input type="text" value="${d?.nama||''}" placeholder="Nama bahan baku" id="${rowId}-n" style="min-width:130px"></td>
-    <td><select id="${rowId}-kat" style="width:74px;font-size:11px;padding:2px 3px"><option value="">—</option>${getCatOpts()}</select></td>
-    <td><input type="text" value="${d?.satuan||''}" placeholder="kg" id="${rowId}-s" style="width:50px"></td>
-    <td><input type="number" value="${d?.qty||''}" placeholder="0" id="${rowId}-q" style="width:62px" min="0"></td>
-    <td><input type="number" value="${d?.harga_po||''}" placeholder="0" id="${rowId}-hp" style="width:90px" min="0"></td>
-    <td><input type="text" value="${d?.spek||''}" placeholder="Spesifikasi..." id="${rowId}-sp" style="min-width:130px"></td>
-    <td><input type="date" value="${d?.deadline||''}" id="${rowId}-dl" style="width:125px"></td>
-    <td><select id="${rowId}-tipe" style="width:70px"><option value="fresh">Fresh</option><option value="bulk">Bulk</option></select></td>
-    <td><button class="btn bxs bd-" onclick="document.getElementById('${rowId}').remove()">✕</button></td>`;
+  // data-l: label kolom di ponsel, saat baris ditumpuk dan kepala tabel disembunyikan (css .tbl-isian)
+  tr.innerHTML=`<td data-l="Hari/Tgl" class="isian-penuh"><input type="text" aria-label="Hari/Tgl" value="${d?.hari||''}" placeholder="Senin 20 Apr" id="${rowId}-h" style="width:105px"></td>
+    <td data-l="Nama item" class="isian-penuh"><input type="text" aria-label="Nama item" value="${d?.nama||''}" placeholder="Nama bahan baku" id="${rowId}-n" style="min-width:130px"></td>
+    <td data-l="Kategori"><select aria-label="Kategori" id="${rowId}-kat" style="width:74px;font-size:11px;padding:2px 3px"><option value="">—</option>${getCatOpts()}</select></td>
+    <td data-l="Satuan"><input type="text" aria-label="Satuan" value="${d?.satuan||''}" placeholder="kg" id="${rowId}-s" style="width:50px"></td>
+    <td data-l="Qty"><input type="number" aria-label="Qty" value="${d?.qty||''}" placeholder="0" id="${rowId}-q" style="width:62px" min="0"></td>
+    <td data-l="Harga PO (Rp)"><input type="number" aria-label="Harga PO (Rp)" value="${d?.harga_po||''}" placeholder="0" id="${rowId}-hp" style="width:90px" min="0"></td>
+    <td data-l="Spesifikasi" class="isian-penuh"><input type="text" aria-label="Spesifikasi" value="${d?.spek||''}" placeholder="Spesifikasi..." id="${rowId}-sp" style="min-width:130px"></td>
+    <td data-l="Deadline" class="isian-penuh"><input type="date" aria-label="Deadline" value="${d?.deadline||''}" id="${rowId}-dl" style="width:125px"></td>
+    <td data-l="Tipe kirim"><select aria-label="Tipe kirim" id="${rowId}-tipe" style="width:70px"><option value="fresh">Fresh</option><option value="bulk">Bulk</option></select></td>
+    <td class="isian-hapus"><button type="button" class="btn bxs bd-" aria-label="Hapus baris" onclick="document.getElementById('${rowId}').remove()">✕</button></td>`;
   if(d?.tipe_kirim)setTimeout(()=>{const el=document.getElementById(rowId+'-tipe');if(el)el.value=d.tipe_kirim;},0);
   if(d?.kat)setTimeout(()=>{const el=document.getElementById(rowId+'-kat');if(el)el.value=d.kat;},0);
   document.getElementById(tbodyId).appendChild(tr);

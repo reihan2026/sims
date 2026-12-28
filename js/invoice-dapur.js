@@ -644,7 +644,7 @@ function renderInvD(){
         ${iv.vendor_saya_id?`<button class="btn bsm bp" onclick="cetakInvDFormal('${iv.id}')">🖨 Cetak Invoice</button>`:''}
         <button class="btn bsm bi" onclick="showInvDDetail('${iv.id}')">Detail</button>
         <div class="kbb">
-          <button class="kbb-btn" onclick="openKbb('kbb-invd-${iv.id}',event)">⋯</button>
+          <button class="kbb-btn" aria-label="Aksi lain ${iv.no}" onclick="openKbb('kbb-invd-${iv.id}',event)">⋯</button>
           <div class="kbb-menu" id="kbb-invd-${iv.id}">
             ${iv.type==='passthrough'&&iv.pt_inv_id?`<button onclick="showInvVDetail('${iv.pt_inv_id}')">Lihat inv vendor</button>`:''}
             ${po?`<button onclick="showDetail('${po.id}')">Lihat PO</button>`:''}

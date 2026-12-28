@@ -57,7 +57,7 @@ function renderDashboard(){
     agHtml+=`<div>`;
     agendaSections.forEach(sec=>{
       agHtml+=`<div>
-        <div class="agenda-sec-hdr" onclick="toggleAgendaSec('${sec.id}')" style="display:flex;justify-content:space-between;align-items:center">
+        <div class="agenda-sec-hdr" role="button" tabindex="0" aria-expanded="false" aria-controls="${sec.id}" onclick="toggleAgendaSec('${sec.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" style="display:flex;justify-content:space-between;align-items:center">
           <span><span class="atag ${sec.tc}">${sec.tag}</span>${sec.label} <span class="ag-cnt">${sec.count}</span></span>
           <span id="${sec.id}-arrow" style="font-size:10px;color:var(--t3)">▼</span>
         </div>
@@ -69,7 +69,7 @@ function renderDashboard(){
     if(totalBlmV>0){
       const sid='ag-blmv';
       agHtml+=`<div>
-        <div class="agenda-sec-hdr" onclick="toggleAgendaSec('${sid}')" style="display:flex;justify-content:space-between;align-items:center">
+        <div class="agenda-sec-hdr" role="button" tabindex="0" aria-expanded="false" aria-controls="${sid}" onclick="toggleAgendaSec('${sid}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" style="display:flex;justify-content:space-between;align-items:center">
           <span><span class="atag">VENDOR</span>Item belum ada vendor / harga <span class="ag-cnt">${totalBlmV}</span></span>
           <span id="${sid}-arrow" style="font-size:10px;color:var(--t3)">▼</span>
         </div>
@@ -121,7 +121,7 @@ function renderDashboard(){
   const att=attAll.slice(0,8);
   const cntEl=document.getElementById('dash-att-cnt');if(cntEl)cntEl.textContent=attAll.length+' PO';
   const _st=(list,blm,kosong,lunas,belum)=>!list.length?`<span class="tag tno" style="white-space:nowrap">${kosong}</span>`:blm?`<span class="tag twn" style="white-space:nowrap">${blm} ${belum}</span>`:`<span class="tag tok" style="white-space:nowrap">${lunas}</span>`;
-  document.getElementById('dash-att').innerHTML=att.length?`<div style="overflow-x:auto"><table class="tbl" style="min-width:640px">
+  document.getElementById('dash-att').innerHTML=att.length?`<div style="overflow-x:auto"><table class="tbl tbl-po-aktif" style="min-width:640px">
     <thead><tr><th style="padding-left:16px">No. PO</th><th>Tanggal</th><th class="kirim-ui">Barang diterima</th><th>Inv. vendor</th><th>Inv. dapur</th><th></th></tr></thead><tbody>
     ${att.map(po=>{
       const myV=invV.filter(v=>v.po_id===po.id);const myD=invD.filter(d=>d.po_id===po.id);
@@ -131,10 +131,10 @@ function renderDashboard(){
       const pct=its.length?Math.round(ok/its.length*100):0;
       return`<tr>
         <td style="padding-left:16px"><span class="num" style="font-weight:600;white-space:nowrap">${po.no}</span><div style="font-size:11px;color:var(--t2)">${po.dapur||''}</div></td>
-        <td class="num" style="white-space:nowrap">${po.date||''}</td>
-        <td class="kirim-ui"><div class="po-prog"><div class="po-prog-bar"><div class="${pct===100?'done':late?'late':''}" style="width:${pct}%"></div></div><span class="num" style="font-size:11px;white-space:nowrap">${ok}/${its.length}</span></div></td>
-        <td>${_st(myV,bV,'Belum ada','Lunas','belum bayar')}</td>
-        <td>${_st(myD,bD,'Belum ada','Lunas','belum terima')}</td>
+        <td class="num" data-l="Tanggal" style="white-space:nowrap">${po.date||''}</td>
+        <td class="kirim-ui" data-l="Barang diterima"><div class="po-prog"><div class="po-prog-bar"><div class="${pct===100?'done':late?'late':''}" style="width:${pct}%"></div></div><span class="num" style="font-size:11px;white-space:nowrap">${ok}/${its.length}</span></div></td>
+        <td data-l="Inv. vendor">${_st(myV,bV,'Belum ada','Lunas','belum bayar')}</td>
+        <td data-l="Inv. dapur">${_st(myD,bD,'Belum ada','Lunas','belum terima')}</td>
         <td style="text-align:right;padding-right:16px"><button class="btn bsm" onclick="showDetail('${po.id}')">Detail</button></td>
       </tr>`;}).join('')}
     </tbody></table></div>`:'<div class="empty" style="padding:16px">Semua PO sudah selesai ✓</div>';

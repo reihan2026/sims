@@ -6,7 +6,7 @@ node tests/ponsel/buat-uji.js /tmp/sims-ponsel
 
 Buka `ringkasan.html` yang dicetak, langsung sebagai `file://`. `index.html`,
 `css/style.css`, dan `js/` yang asli dijalankan dengan Firebase tiruan dan data
-sintetis di desktop 1280×800, laptop 1024×768, ponsel 390×844, dan ponsel kecil 320×700,
+sintetis di desktop 1280×800, laptop 1024×768, desktop ringkas 768×768, ponsel 390×844, dan ponsel kecil 320×700,
 masing-masing untuk akun tim dan akun dapur. Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`.
 Jalankan ulang perintah di atas setelah mengubah `index.html` atau CSS. Tanpa membuka jendela:
 

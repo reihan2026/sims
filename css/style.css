@@ -754,6 +754,21 @@ body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni
 @media(min-width:721px) and (max-width:1100px){
   #lk-cards>div{grid-template-columns:repeat(3,minmax(0,1fr))!important}
 }
+/* Desktop sempit: jaga aksi di kanan dan sajikan PO aktif sebagai kartu berlabel. */
+@media(min-width:721px) and (max-width:900px){
+  #page-dash .ph-act{margin-left:auto;justify-content:flex-end}
+  #page-konsumsi .k-grid{grid-template-columns:minmax(0,1fr)}
+  #page-dash .tbl-po-aktif,#page-dash .tbl-po-aktif tbody{display:block;width:100%}
+  #page-dash .tbl-po-aktif thead{display:none}
+  #page-dash .tbl-po-aktif tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px 14px;border-bottom:1px solid var(--bd)}
+  #page-dash .tbl-po-aktif tr:last-child{border-bottom:none}
+  #page-dash .tbl-po-aktif td{min-width:0;padding:0!important;border:none}
+  #page-dash .tbl-po-aktif td:first-child{grid-column:1;grid-row:1;overflow-wrap:anywhere}
+  #page-dash .tbl-po-aktif td:last-child{grid-column:2;grid-row:1;text-align:right}
+  #page-dash .tbl-po-aktif td[data-l]::before{content:attr(data-l);display:block;margin-bottom:3px;font:500 11px/1.4 var(--sn);color:var(--t2)}
+  #page-dash .tbl-po-aktif .po-prog{min-width:0}
+  #page-dash .tbl-po-aktif tr:hover td{background:none}
+}
 /* Agenda selebar halaman; grafik di kiri, dua daftar di kanannya */
 @media(min-width:900px) and (max-width:1239px){
   .dash-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr}

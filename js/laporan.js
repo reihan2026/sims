@@ -1089,15 +1089,16 @@ function _lkCardPct(label,val,color){
 
 function _lkRenderCards(data){
   const{totalRevenue,totalModal,totalOngkir,totalCashback,totalProfit,totalMarginPct}=data;
-  const profitColor=totalProfit>=0?'#16a34a':'#dc2626';
-  const marginColor=totalMarginPct>=0?'#16a34a':'#dc2626';
+  // Token tema dari :root — semuanya >=4.5:1 di atas kartu putih
+  const profitColor=totalProfit>=0?'var(--ac)':'var(--dn)';
+  const marginColor=totalMarginPct>=0?'var(--ac)':'var(--dn)';
   const el=document.getElementById('lk-cards');
   if(!el)return;
   el.innerHTML=`<div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px">
-    ${_lkCard('Revenue',totalRevenue,'#3b82f6')}
-    ${_lkCard('Modal (COGS)',totalModal,'#f59e0b')}
-    ${_lkCard('Ongkir',totalOngkir,'#8b5cf6')}
-    ${_lkCard('Cashback',totalCashback,'#06b6d4')}
+    ${_lkCard('Revenue',totalRevenue,'var(--in)')}
+    ${_lkCard('Modal (COGS)',totalModal,'var(--wn)')}
+    ${_lkCard('Ongkir',totalOngkir,'var(--pu)')}
+    ${_lkCard('Cashback',totalCashback,'var(--tl)')}
     ${_lkCard('Profit Bersih',totalProfit,profitColor)}
     ${_lkCardPct('Margin',totalMarginPct,marginColor)}
   </div>`;

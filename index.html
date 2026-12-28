@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#E6F0E8" media="(max-width:720px)">
 <title>SIMS — Sistem Internal Manajemen Suplai</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=c08ecb48">
+<link rel="stylesheet" href="css/style.css?v=d69c5543">
 </head>
 <body>
 <!-- LOGIN SCREEN -->
@@ -401,7 +401,7 @@
       <select id="k-vendor" onchange="renderKonsumsi()" style="min-width:130px"><option value="">Semua vendor</option></select>
       <select id="k-kat" onchange="renderKonsumsi()" style="min-width:120px"><option value="">Semua kategori</option></select>
       <select id="k-satuan" onchange="renderKonsumsi()" style="min-width:120px;display:none"><option value="">Semua satuan</option></select>
-      <button class="btn bsm" onclick="resetKonsumsiFilter()">Reset</button>
+      <button class="btn bsm hp-tap" onclick="resetKonsumsiFilter()">Reset</button>
     </div>
     <div id="k-nilai-warn" style="display:none;background:var(--wbg);border:1px solid var(--wb);border-radius:var(--r);padding:8px 12px;font-size:11px;color:var(--wt);margin-bottom:11px"></div>
     <div class="mg" id="k-met" style="margin-bottom:13px"></div>
@@ -445,23 +445,26 @@
     <div><div class="ph-t">Laporan Keuangan</div><div class="ph-s">Ringkasan revenue, profit, dan biaya per periode</div></div>
   </div>
   <div class="pc">
-    <div class="fbar" style="margin-bottom:13px;flex-wrap:wrap;gap:8px;align-items:center">
-      <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="radio" name="lk-mode" value="tahun" onchange="_lkOnModeChange('tahun')"> Per Tahun</label>
-      <div id="lk-tahun-wrap" style="display:flex;align-items:center"><select id="lk-tahun-sel" style="min-width:90px"><option>2025</option></select></div>
-      <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="radio" name="lk-mode" value="custom" onchange="_lkOnModeChange('custom')"> Custom</label>
-      <div id="lk-custom-wrap" style="display:none;flex-wrap:wrap;align-items:center;gap:5px">
-        <input type="date" id="lk-dari" style="font-size:12px">
-        <span style="font-size:11px;color:var(--t3)">s/d</span>
-        <input type="date" id="lk-sampai" style="font-size:12px">
+    <div class="fbar lk-bar" role="group" aria-label="Periode laporan" style="margin-bottom:13px">
+      <label class="lk-mode"><input type="radio" name="lk-mode" value="tahun" onchange="_lkOnModeChange('tahun')"> Per Tahun</label>
+      <div id="lk-tahun-wrap" class="lk-ctl" style="display:flex"><label class="lk-lbl" for="lk-tahun-sel">Tahun</label><select id="lk-tahun-sel" aria-label="Tahun" style="min-width:90px"><option>2025</option></select></div>
+      <label class="lk-mode"><input type="radio" name="lk-mode" value="custom" onchange="_lkOnModeChange('custom')"> Custom</label>
+      <div id="lk-custom-wrap" class="lk-ctl" style="display:none">
+        <label class="lk-lbl" for="lk-dari">Dari tanggal</label>
+        <input type="date" id="lk-dari" aria-label="Dari tanggal" style="font-size:12px">
+        <span class="lk-sd" style="font-size:11px;color:var(--t3)">s/d</span>
+        <label class="lk-lbl" for="lk-sampai">Sampai tanggal</label>
+        <input type="date" id="lk-sampai" aria-label="Sampai tanggal" style="font-size:12px">
       </div>
-      <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="radio" name="lk-mode" value="periode" onchange="_lkOnModeChange('periode')"> Periode</label>
-      <div id="lk-periode-wrap" style="display:none;flex-wrap:wrap;align-items:center;gap:5px">
-        <select id="lk-periode-sel" style="min-width:160px"><option value="">— Pilih periode —</option></select>
+      <label class="lk-mode"><input type="radio" name="lk-mode" value="periode" onchange="_lkOnModeChange('periode')"> Periode</label>
+      <div id="lk-periode-wrap" class="lk-ctl" style="display:none">
+        <label class="lk-lbl" for="lk-periode-sel">Nama periode</label>
+        <select id="lk-periode-sel" aria-label="Nama periode" style="min-width:160px"><option value="">— Pilih periode —</option></select>
         <button class="btn bsm" onclick="openPeriodeBaru()">+ Buat</button>
         <button class="btn bsm" onclick="openPeriodeKelola()">Kelola</button>
       </div>
-      <button class="btn bp bsm" onclick="_lkTerapkan()">Terapkan</button>
-      <div style="margin-left:auto;display:flex;gap:6px">
+      <button class="btn bp bsm lk-terapkan" onclick="_lkTerapkan()">Terapkan</button>
+      <div class="lk-ekspor">
         <button class="btn bsm" onclick="cetakLaporanKeu()">🖨 Cetak / PDF</button>
         <button class="btn bsm" onclick="exportLaporanKeuExcel()">⬇ Excel</button>
       </div>
@@ -472,7 +475,7 @@
       <div style="position:relative;height:280px"><canvas id="lk-chart"></canvas></div>
     </div>
     <div class="card">
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px;border-bottom:1px solid var(--bd);padding-bottom:10px">
+      <div class="lk-tabs">
         <button id="lk-tab-bulan" class="btn bsm bp" onclick="_lkSetTab('bulan')">Per Bulan</button>
         <button id="lk-tab-po" class="btn bsm" onclick="_lkSetTab('po')">Per PO</button>
         <button id="lk-tab-vendor" class="btn bsm" onclick="_lkSetTab('vendor')">Per Vendor</button>
@@ -1391,13 +1394,13 @@
 <script src="js/misc.js?v=f1a6df35"></script>
 <script src="js/cadangan.js?v=122132a4"></script>
 <script src="js/restore.js?v=7c55cc33"></script>
-<script src="js/laporan.js?v=df86e333"></script>
+<script src="js/laporan.js?v=be2c1b13"></script>
 <script src="js/vendor.js?v=fd4d8d37"></script>
 <script src="js/scan.js?v=f36b6810"></script>
 <script src="js/arsip.js?v=620645fd"></script>
 <script src="js/arsip-data.js?v=83bca1d1"></script>
 <script src="js/baca-invoice.js?v=b4311518"></script>
-<script src="js/kopra.js?v=9143e9d5"></script>
+<script src="js/kopra.js?v=1c08d186"></script>
 <script src="js/bgn.js?v=23acbd42"></script>
 <script src="js/periode.js?v=8e7aa7fe"></script>
 </body>

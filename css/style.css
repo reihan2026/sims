@@ -600,6 +600,34 @@ body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni
   @supports(height:1dvh){.modal{max-height:min(95dvh,calc(100dvh - env(safe-area-inset-top,0px) - 8px))!important}}
 }
 
+/* ===== LAPORAN KEUANGAN: pilihan periode & ekspor (2026-12) =====
+   display .lk-ctl diatur inline oleh _lkToggleMode — jangan ditimpa !important. */
+.lk-mode{display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap}
+.lk-ctl{flex-wrap:wrap;align-items:center;gap:5px}
+.lk-lbl{display:none}
+.lk-ekspor{display:flex;gap:6px;margin-left:auto}
+.lk-tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px;padding-bottom:10px;border-bottom:1px solid var(--bd)}
+@media(max-width:720px){
+  /* Urutan: judul, tiga mode sebaris, isian mode terpilih, Terapkan, ekspor */
+  .lk-bar::before{content:"Periode laporan";flex:0 0 100%;font-size:14px;line-height:1.35;font-weight:700}
+  .lk-mode{order:1;flex:1 1 auto;justify-content:center;min-height:44px;padding:0 3px;border:1px solid var(--bf);border-radius:10px;font-size:13px;touch-action:manipulation}
+  .lk-mode input{flex-shrink:0;width:16px;height:16px;padding:0;accent-color:var(--ac)}
+  .lk-mode:has(input:checked){background:var(--abg);border-color:var(--ac);color:var(--at)}
+  .lk-ctl{order:2;flex:1 1 100%;min-width:0;gap:8px}
+  .lk-lbl{display:block;flex:0 0 96px;font-size:13px;font-weight:600}
+  .lk-ctl select,.lk-ctl input{flex:1 1 calc(100% - 120px);min-width:0!important}
+  .lk-sd{display:none}
+  .lk-bar .btn{flex:1 1 0;min-height:44px;justify-content:center;font-size:13px}
+  .lk-bar .lk-terapkan{order:3;flex:1 1 100%}
+  .lk-ekspor{order:4;flex:1 1 100%;gap:8px;margin-left:0;padding-top:12px;margin-top:4px;border-top:1px solid var(--bd)}
+  .lk-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .lk-tabs .btn{min-height:44px;justify-content:center;font-size:13px}
+  #lk-body td a{display:inline-flex;align-items:center;min-height:44px}
+  /* Tombol kecil di kepala kartu / saringan yang perlu target sentuh penuh */
+  .btn.hp-tap{min-width:88px;min-height:44px;justify-content:center;font-size:13px}
+}
+@media(max-width:359px){.lk-mode{font-size:12px}}
+
 /* ===== DESKTOP & LAPTOP: tema yang sama dengan ponsel, kepadatan konsol operasional (2026-12) =====
    Warna diambil dari :root di awal berkas. */
 @media(min-width:721px){

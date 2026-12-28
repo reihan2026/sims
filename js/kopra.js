@@ -264,7 +264,7 @@ async function renderKopra(){
   if(!_kp.doc.owner_uid){
     root.innerHTML=`<div class="card"><div class="ct">Belum ada pemilik</div>
       <p style="font-size:13px;margin:0 0 10px">Halaman ini memuat nomor rekening dan hanya untuk satu akun. Klaim untuk akun yang sedang login (${_ke(_currentUser?.email||'')})?</p>
-      <button class="btn bp bsm" onclick="kopraKlaim()">Klaim halaman Export Kopra</button></div>`;
+      <button class="btn bp bsm hp-tap" onclick="kopraKlaim()">Klaim halaman Export Kopra</button></div>`;
     return;
   }
   if(!_kIsOwner()){root.innerHTML='<div class="card"><div class="empty">Halaman Export Kopra hanya untuk akun pemilik.</div></div>';return;}
@@ -295,7 +295,7 @@ function _kRenderMain(root){
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
       <div class="ct" style="margin:0">1 · Baca sheet Monitoring VA</div>
       <div class="bg">
-        <button class="btn bp bsm" id="kopra-btn-baca" onclick="kopraBacaSheet()" ${_kp.loading?'disabled':''}>${_kp.loading?'Membaca…':(_kp.sheet?'Baca ulang':'Baca sheet')}</button>
+        <button class="btn bp bsm hp-tap" id="kopra-btn-baca" onclick="kopraBacaSheet()" ${_kp.loading?'disabled':''}>${_kp.loading?'Membaca…':(_kp.sheet?'Baca ulang':'Baca sheet')}</button>
       </div>
     </div>
     ${_kp.err?`<div style="color:var(--dn);font-size:12px;margin-bottom:8px">${_ke(_kp.err)}</div>`:''}
@@ -505,9 +505,9 @@ function _kHtmlRiwayat(){
 // ----- Setting -----
 function _kHtmlSetting(){
   const S=_kSet();
-  if(!_kp.showSet)return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="ct" style="margin:0">Setting</div><button class="btn bxs" onclick="_kp.showSet=true;renderKopra()">Buka setting</button></div></div>`;
+  if(!_kp.showSet)return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="ct" style="margin:0">Setting</div><button class="btn bxs hp-tap" onclick="_kp.showSet=true;renderKopra()">Buka setting</button></div></div>`;
   const ta=(id,v)=>`<textarea id="${id}" rows="6" style="width:100%;font-family:var(--mn);font-size:11px">${_ke(JSON.stringify(v,null,1))}</textarea>`;
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div class="ct" style="margin:0">Setting</div><button class="btn bxs" onclick="_kp.showSet=false;renderKopra()">Tutup</button></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><div class="ct" style="margin:0">Setting</div><button class="btn bxs hp-tap" onclick="_kp.showSet=false;renderKopra()">Tutup</button></div>
     <div class="r2">
       <div class="fg"><label class="lbl">URL Web App Apps Script</label><input type="text" id="kset-url" value="${_ke(S.gas_url)}" placeholder="https://script.google.com/macros/s/…/exec"></div>
       <div class="fg"><label class="lbl">Token (sama dengan KOPRA_TOKEN di Apps Script)</label><input type="password" id="kset-token" value="${_ke(S.gas_token)}" autocomplete="off"></div>

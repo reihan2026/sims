@@ -2,10 +2,10 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <title>SIMS — Sistem Internal Manajemen Suplai</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=b92bad91">
+<link rel="stylesheet" href="css/style.css?v=80eb07e8">
 </head>
 <body>
 <!-- LOGIN SCREEN -->
@@ -27,8 +27,8 @@
   </div>
 </div>
 
-<div class="overlay" id="overlay" onclick="closeSidebar()"></div>
-<div class="mob-hdr" id="mob-hdr"><button class="hamburger" onclick="toggleSidebar()"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><span style="font-weight:600;font-size:14px">SIMS</span></div>
+<div class="overlay" id="overlay" onclick="closeSidebar(true)"></div>
+<div class="mob-hdr" id="mob-hdr"><button type="button" class="hamburger" onclick="toggleSidebar(this)" aria-label="Menu navigasi" aria-controls="sidebar" aria-expanded="false"><svg aria-hidden="true" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button><div class="mob-title" id="mob-title" tabindex="-1">Dashboard</div></div>
 
 <div class="shell" style="display:none">
 <aside class="sidebar" id="sidebar">
@@ -404,7 +404,7 @@
     </div>
     <div id="k-nilai-warn" style="display:none;background:var(--wbg);border:1px solid var(--wb);border-radius:var(--r);padding:8px 12px;font-size:11px;color:var(--wt);margin-bottom:11px"></div>
     <div class="mg" id="k-met" style="margin-bottom:13px"></div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
+    <div class="k-grid">
       <div class="card" style="margin-bottom:0">
         <div class="ct" id="k-title-bar">Top bahan baku</div>
         <div style="position:relative;height:260px"><canvas id="k-chart-bar"></canvas></div>
@@ -414,7 +414,7 @@
         <div style="position:relative;height:260px"><canvas id="k-chart-kat"></canvas></div>
       </div>
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
+    <div class="k-grid">
       <div class="card" style="margin-bottom:0">
         <div class="ct" id="k-title-line">Tren bulanan per kategori</div>
         <div style="position:relative;height:220px"><canvas id="k-chart-line"></canvas></div>
@@ -448,13 +448,13 @@
       <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="radio" name="lk-mode" value="tahun" onchange="_lkOnModeChange('tahun')"> Per Tahun</label>
       <div id="lk-tahun-wrap" style="display:flex;align-items:center"><select id="lk-tahun-sel" style="min-width:90px"><option>2025</option></select></div>
       <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="radio" name="lk-mode" value="custom" onchange="_lkOnModeChange('custom')"> Custom</label>
-      <div id="lk-custom-wrap" style="display:none;align-items:center;gap:5px">
+      <div id="lk-custom-wrap" style="display:none;flex-wrap:wrap;align-items:center;gap:5px">
         <input type="date" id="lk-dari" style="font-size:12px">
         <span style="font-size:11px;color:var(--t3)">s/d</span>
         <input type="date" id="lk-sampai" style="font-size:12px">
       </div>
       <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap"><input type="radio" name="lk-mode" value="periode" onchange="_lkOnModeChange('periode')"> Periode</label>
-      <div id="lk-periode-wrap" style="display:none;align-items:center;gap:5px">
+      <div id="lk-periode-wrap" style="display:none;flex-wrap:wrap;align-items:center;gap:5px">
         <select id="lk-periode-sel" style="min-width:160px"><option value="">— Pilih periode —</option></select>
         <button class="btn bsm" onclick="openPeriodeBaru()">+ Buat</button>
         <button class="btn bsm" onclick="openPeriodeKelola()">Kelola</button>
@@ -471,7 +471,7 @@
       <div style="position:relative;height:280px"><canvas id="lk-chart"></canvas></div>
     </div>
     <div class="card">
-      <div style="display:flex;gap:6px;margin-bottom:11px;border-bottom:1px solid var(--bd);padding-bottom:10px">
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px;border-bottom:1px solid var(--bd);padding-bottom:10px">
         <button id="lk-tab-bulan" class="btn bsm bp" onclick="_lkSetTab('bulan')">Per Bulan</button>
         <button id="lk-tab-po" class="btn bsm" onclick="_lkSetTab('po')">Per PO</button>
         <button id="lk-tab-vendor" class="btn bsm" onclick="_lkSetTab('vendor')">Per Vendor</button>
@@ -483,6 +483,16 @@
 </div>
 
 </main>
+
+<!-- NAVIGASI BAWAH PONSEL (<=720px) — status aktif diatur _segarkanNavPonsel di js/utils.js -->
+<nav class="bnav" aria-label="Navigasi cepat">
+  <button type="button" class="bn active" data-page="dash" aria-label="Dashboard" aria-current="page" onclick="nav('dash')"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Dashboard</button>
+  <button type="button" class="bn" data-page="daftar-po" aria-label="Daftar PO" onclick="nav('daftar-po')"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>Daftar PO</button>
+  <button type="button" class="bn" data-page="inv-vendor" aria-label="Invoice Vendor" onclick="nav('inv-vendor')"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>Invoice Vendor</button>
+  <button type="button" class="bn" data-page="inv-dapur" aria-label="Invoice Dapur" onclick="nav('inv-dapur')"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="8" y1="9" x2="10" y2="9"/></svg>Invoice Dapur</button>
+  <button type="button" class="bn bn-bgn" data-page="bgn" aria-label="Dokumen BGN" onclick="nav('bgn')"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 17c1.5-2 2.5-2 3.5 0s2 2 4.5-1"/></svg>Dokumen BGN</button>
+  <button type="button" class="bn bn-menu" data-page="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false" onclick="toggleSidebar(this)"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>Menu</button>
+</nav>
 </div>
 
 <!-- ===== MODALS ===== -->
@@ -1368,7 +1378,7 @@
 <script src="js/firebase.js?v=509342b2"></script>
 <script src="js/gabung.js?v=e2deb529"></script>
 <script src="js/data.js?v=4a242a28"></script>
-<script src="js/utils.js?v=73b855b3"></script>
+<script src="js/utils.js?v=46429247"></script>
 <script src="js/master.js?v=084aed35"></script>
 <script src="js/po-form.js?v=647e7997"></script>
 <script src="js/po.js?v=e24d4a68"></script>

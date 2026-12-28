@@ -1,3 +1,34 @@
+# Pengujian navigasi ponsel
+
+```sh
+node tests/ponsel/buat-uji.js /tmp/sims-ponsel
+```
+
+Buka `ringkasan.html` yang dicetak, langsung sebagai `file://`. `index.html`,
+`css/style.css`, dan `js/` yang asli dijalankan dengan Firebase tiruan dan data
+sintetis di desktop 1280×800, ponsel 390×844, dan ponsel kecil 320×700, masing-masing
+untuk akun tim dan akun dapur. Judul halaman menjadi `LULUS n/n` atau `GAGAL n/n`.
+Jalankan ulang perintah di atas setelah mengubah `index.html` atau CSS. Tanpa membuka jendela:
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
+  --user-data-dir="$(mktemp -d)" --window-size=1400,5200 --virtual-time-budget=120000 \
+  --dump-dom "file:///tmp/sims-ponsel/ringkasan.html"
+```
+
+Ganti `--dump-dom` dengan `--screenshot=/tmp/sims-ponsel.png` untuk gambar.
+
+Yang diperiksa: judul header, nav bawah dan penanda aktif, buka/tutup menu (Menu,
+overlay, Escape, pilih halaman) beserta fokus dan kunci scroll, back/forward, detail PO,
+modal, mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman.
+
+Batasnya: semua script eksternal dan Google Fonts dibuang, jadi grafik kosong dan
+lebar huruf sedikit berbeda. Di iframe `env(safe-area-inset-*)` selalu 0 dan Escape berupa event
+buatan. Periksa manual di iPhone (Safari): nav bawah dan footer modal di atas home indicator,
+tidak ada zoom saat mengisi form, scroll belakang tertahan saat menu terbuka, dan
+posisi mendatar. Garis fokus diperiksa dengan tombol Tab di `sims.html` pada jendela sempit.
+Selama belum dijalankan, tampilan belum boleh disebut terverifikasi.
+
 # Pengujian restore
 
 Semua pengujian memakai data sintetis dan Firestore tiruan di memori

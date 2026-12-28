@@ -286,4 +286,73 @@ body.no-kirim .kirim-ui{display:none!important}
 
 /* Dokumen BGN — akun tim keuangan dapur hanya melihat halaman ini */
 #bgn-root .btn:disabled{opacity:.4;cursor:not-allowed}
-body.mode-dapur .snav .ni:not(#ni-bgn),body.mode-dapur .snav .nsec,body.mode-dapur #po-shortcut,body.mode-dapur .gsearch-wrap,body.mode-dapur #sf-backup,body.mode-dapur #save-status,body.mode-dapur #nav-back{display:none!important}
+body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni-bgn),body.mode-dapur .snav .nsec,body.mode-dapur #po-shortcut,body.mode-dapur .gsearch-wrap,body.mode-dapur #sf-backup,body.mode-dapur #save-status,body.mode-dapur #nav-back{display:none!important}
+
+/* ===== PONSEL: navigasi, safe area, target sentuh (2026-12) ===== */
+.k-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px}
+.bnav{display:none}
+/* viewport-fit=cover: sisakan ruang notch & home indicator. env() = 0 di desktop. */
+.sidebar{width:calc(220px + env(safe-area-inset-left,0px));padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.main{margin-left:calc(220px + env(safe-area-inset-left,0px));padding-right:env(safe-area-inset-right,0px)}
+.modal-bg{padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+#offline-banner,#size-banner,#concurrent-banner{padding-top:calc(7px + env(safe-area-inset-top,0px))!important}
+
+@media(max-width:720px){
+  :root{--bnav:calc(58px + env(safe-area-inset-bottom,0px));--mhdr:calc(56px + env(safe-area-inset-top,0px))}
+  .main{margin-left:0;padding-left:env(safe-area-inset-left,0px);padding-bottom:calc(var(--bnav) + 12px)}
+  /* Header: di bawah overlay, supaya menyentuhnya juga menutup menu */
+  .mob-hdr{z-index:98;height:var(--mhdr);padding:env(safe-area-inset-top,0px) calc(10px + env(safe-area-inset-right,0px)) 0 calc(10px + env(safe-area-inset-left,0px))}
+  .hamburger{flex-shrink:0}
+  .mob-title{flex:1;min-width:0;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;outline:none}
+  /* Navigasi bawah: di atas overlay, jadi "Menu" tetap bisa menutup sidebar */
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:99;height:var(--bnav);background:var(--nv);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .bn{flex:1 1 0;min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px 2px;border:none;background:none;color:var(--nvt);font:500 11px/1.15 var(--sn);text-align:center;cursor:pointer}
+  .bn svg{width:20px;height:20px;flex-shrink:0}
+  .bn.active{background:var(--nv3);color:#fff;font-weight:600;box-shadow:inset 0 3px 0 #F08A5D}
+  .bn[aria-expanded=true]{background:var(--nv2);color:#fff}
+  body:not(.mode-dapur) .bn-bgn{display:none}
+  /* Sidebar berhenti di atas navigasi bawah; saat tertutup tidak ikut urutan Tab */
+  .sidebar{bottom:var(--bnav);padding-bottom:0;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility 0s .2s}
+  .sidebar.open{visibility:visible;transition:transform .2s,visibility 0s}
+  .snav{overscroll-behavior:contain}
+  .overlay{touch-action:none}
+  body.menu-open{overflow:hidden}
+  /* Aturan terpisah: browser tanpa :has() mengabaikan baris ini saja */
+  body:has(.modal-bg.open){overflow:hidden}
+  /* Yang menempel di bawah/atas tidak boleh tertutup navigasi atau header */
+  .toast{bottom:calc(var(--bnav) + 12px)}
+  .selbar{bottom:calc(var(--bnav) + 8px)}
+  #kopra-tawaran{left:12px;right:12px!important;bottom:calc(var(--bnav) + 10px)!important}
+  #sel-actionbar{top:var(--mhdr)!important}
+  /* Font 16px: iOS memperbesar halaman saat fokus ke isian yang lebih kecil */
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important;max-width:100%}
+  select{min-width:0}
+  .tbl input[type=number]{min-width:84px}.tbl input[type=date]{min-width:150px}
+  /* Target sentuh: navigasi, form, header & footer modal. Tombol di tabel tetap. */
+  .ni,.posc{min-height:44px}.ni{font-size:14px}
+  #nav-back{min-width:44px;min-height:44px;justify-content:center}
+  .ph .btn,.mf .btn,.sfooter .btn,.step{min-height:44px}
+  .sfooter .btn,.mf .btn{justify-content:center}
+  .mh .bgh,#user-badge .btn{min-width:44px;min-height:44px;justify-content:center}
+  .fg input:not([type=checkbox]):not([type=radio]),.fg select,.fbar input:not([type=checkbox]):not([type=radio]),.fbar select,.gsearch-wrap input{min-height:44px}
+  .fbar input[type=text],.fbar select{flex:1 1 140px}
+  /* Isi menyesuaikan lebar layar, bukan melebarkan halaman */
+  .r2,.r3,.r4,.k-grid{grid-template-columns:minmax(0,1fr)}
+  .k-grid .card{min-width:0}
+  .k-grid canvas{max-width:100%}
+  #lk-chart{max-width:100%}
+  #lk-cards>div{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #det-f-vendor{width:min(220px,100%)!important}
+  .ph>div{max-width:100%;min-width:0}
+  .det-tbl-wrap{overflow-x:auto}
+  .mf{flex-wrap:wrap}
+  /* Fokus keyboard */
+  button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--bl);outline-offset:2px}
+  .sidebar :focus-visible,.mob-hdr button:focus-visible,.bn:focus-visible{outline-color:#F08A5D;outline-offset:-3px}
+}
+/* Ponsel mendatar: seluruh sidebar bergulir, bukan hanya daftar menunya */
+@media(max-width:720px) and (max-height:480px){.sidebar{overflow-y:auto}.snav{flex:none;overflow:visible}}
+@media(max-width:600px){
+  .modal{padding-bottom:env(safe-area-inset-bottom,0px)}
+  @supports(height:1dvh){.modal{max-height:min(95dvh,calc(100dvh - env(safe-area-inset-top,0px) - 8px))!important}}
+}

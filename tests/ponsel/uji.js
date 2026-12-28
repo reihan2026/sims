@@ -1,0 +1,181 @@
+// Disisipkan ke index.html asli oleh buat-uji.js, sebelum script aplikasi.
+//   ?akun=dapur  masuk sebagai tim keuangan dapur (hanya Dokumen BGN)
+//   ?uji=1       jalankan pemeriksaan dan kirim hasilnya ke ringkasan.html
+(function(){
+  const q=new URLSearchParams(location.search),dapur=q.get('akun')==='dapur';
+  // Penyimpanan di memori: tidak membaca atau meninggalkan apa pun di browser
+  const isi=new Map();
+  Object.defineProperty(window,'localStorage',{configurable:true,value:{
+    getItem:k=>isi.has(k)?isi.get(k):null,setItem:(k,v)=>{isi.set(k,String(v));},removeItem:k=>{isi.delete(k);}}});
+
+  // ===== DATA SINTETIS =====
+  const DAPUR='SPPG Uji Kebayoran Lama Selatan',VENDOR='CV Sumber Pangan Sintetis Nusantara';
+  const data={po:[],invv:[],invd:[],pov:[],vendor_saya:[],log:[],rek:[{id:'R1',nama:'Rekening Uji',pj:'Penguji',no:'',pengembalian:[]}],
+    master:{dapur:[{kode:'UJI001',nama:DAPUR,tlp:''}],vendor:[{nama:VENDOR,kat:'Beras',hp:'',cashback:false,cashback_pct:0}]}};
+  for(let n=1;n<=12;n++){
+    const tgl='2026-12-'+String(n).padStart(2,'0'),dasar={nama:'Beras Uji Premium',qty:10,satuan:'kg',hari:'Senin',deadline:tgl};
+    data.po.push({id:'PO'+n,no:'PO-UJI-'+n,dapur:DAPUR,date:tgl,jenis:'bahan_baku',catatan:'',items:[Object.assign({id:'IT'+n,kat:'Beras',harga_po:20000,harga_vendor:15000,vendor:VENDOR,tipe_kirim:'bulk',status_kirim:'belum'},dasar)]});
+    data.invv.push({id:'V'+n,no:'INV-V-'+n,tgl,vendor:VENDOR,po_id:'PO'+n,items:[Object.assign({idx:0,poItemId:'IT'+n,harga_vendor:15000},dasar)],total:150000,ongkir:0,jatuh:tgl,catatan:'',bayar_status:'belum',payments:[],returs:[],cashbacks:[],edits:[]});
+    data.invd.push({id:'D'+n,no:'INV-D-'+n,tgl,dapur:DAPUR,po_id:'PO'+n,type:'markup',items:[Object.assign({poItemId:'IT'+n,harga_dapur:20000},dasar)],total:200000,jatuh:tgl,catatan:'',terima_status:'belum',payments:[]});
+  }
+
+  // ===== FIREBASE & CHART TIRUAN =====
+  const EMAIL='uji@example.test';
+  const db=TIRUAN.buat({'sims/data':data,'sims/bgn_cfg':{owner_uid:'uid-lain',owner_email:'pemilik@example.test',dapur_emails:dapur?[EMAIL]:[]}});
+  const firestore=()=>db;firestore.FieldValue=TIRUAN.FieldValue;
+  const auth={onAuthStateChanged(f){window.addEventListener('load',()=>f({uid:'uid-uji',email:EMAIL}));},signOut:async()=>{}};
+  window.firebase={initializeApp(){},auth:()=>auth,firestore};
+  window.Chart=class{constructor(){this.data={datasets:[]};this.options={};}destroy(){}update(){}resize(){}};
+  if(!q.get('uji'))return;
+
+  // ===== PEMERIKSAAN =====
+  const galat=[];
+  window.addEventListener('error',e=>{galat.push(e.message);});
+  window.addEventListener('unhandledrejection',e=>{galat.push(String(e.reason&&e.reason.message||e.reason));});
+  const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+  const tunda=ms=>new Promise(r=>setTimeout(r,ms));
+  const gagal=[];let lulus=0;
+  const cek=(ok,apa)=>{if(ok)lulus++;else gagal.push(apa);};
+  async function sampai(f,apa){for(let i=0;i<100;i++){if(f())return;await tunda(50);}throw new Error('tidak tercapai: '+apa);}
+  const ada=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible';
+  // Terlihat, di dalam layar, dan elemen teratas di titik tengahnya (jadi bisa disentuh)
+  function tersentuh(e){
+    if(!ada(e))return false;
+    const r=e.getBoundingClientRect();
+    return r.left>=-1&&r.right<=innerWidth+1&&r.top>=-1&&r.bottom<=innerHeight+1&&e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  }
+  const ukuran44=e=>{const r=e.getBoundingClientRect();return r.width>=44&&r.height>=43.9;};
+  const teksJudul=n=>$('#page-'+n+' .ph-t').textContent;
+  const bn=n=>$('.bn[data-page="'+n+'"]');
+  const terbuka=()=>$('#sidebar').classList.contains('open');
+  const escape=()=>(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+  const PINTASAN=['dash','daftar-po','inv-vendor','inv-dapur'];
+
+  function cekLebar(apa){
+    const d=document.documentElement;
+    cek(d.scrollWidth<=d.clientWidth,apa+': halaman melebar '+d.scrollWidth+' > '+d.clientWidth);
+  }
+  function cekHalaman(n,ponsel){
+    cek(ada($('#page-'+n))&&$$('.page.active').length===1,n+': halaman tidak tampil');
+    cekLebar(n);
+    if(!ponsel)return;
+    cek($('#mob-title').textContent===teksJudul(n)&&tersentuh($('#mob-title')),n+': judul header "'+$('#mob-title').textContent+'"');
+    const aktif=$$('.bn[aria-current]'),harap=dapur?'bgn':PINTASAN.includes(n)?n:'menu';
+    cek(aktif.length===1&&aktif[0].dataset.page===harap&&aktif[0].classList.contains('active'),n+': penanda aktif bukan '+harap);
+    const kecil=$$('#page-'+n+' input,#page-'+n+' select,#page-'+n+' textarea').filter(e=>ada(e)&&!/checkbox|radio/.test(e.type)&&parseFloat(getComputedStyle(e).fontSize)<16);
+    cek(!kecil.length,n+': font isian di bawah 16px ('+kecil.map(e=>e.id||e.tagName).join(', ')+')');
+  }
+  async function mundurMaju(arah,halaman,ponsel){
+    history[arah]();
+    await sampai(()=>_currentPage===halaman,arah+' ke '+halaman);
+    await tunda(50);cekHalaman(halaman,ponsel);
+  }
+  async function cekRiwayat(ponsel){
+    nav('dash');nav('daftar-po');
+    const i=history.state.i;nav('daftar-po');
+    cek(history.state.i===i,'memilih halaman yang sama menambah riwayat');
+    showDetail('PO1');await tunda(50);cekHalaman('detail-po',ponsel);
+    cek(teksJudul('detail-po').includes('PO-UJI-1 '),'judul detail PO1');
+    showDetail('PO2');cek(teksJudul('detail-po').includes('PO-UJI-2 '),'judul detail PO2');
+    history.back();await sampai(()=>_currentPoId==='PO1','back ke PO1');await tunda(50);cekHalaman('detail-po',ponsel);
+    await mundurMaju('back','daftar-po',ponsel);
+    await mundurMaju('forward','detail-po',ponsel);
+    cek(_currentPoId==='PO1','forward tidak kembali ke PO1');
+  }
+  async function cekSemuaHalaman(ponsel){
+    for(const n of PAGES.filter(n=>n!=='detail-po')){nav(n);await tunda(150);cekHalaman(n,ponsel);}
+  }
+
+  async function cekMenu(){
+    const hb=$('.hamburger'),menu=bn('menu'),pemicu=[hb,menu];
+    const keadaan=(buka,apa)=>{
+      cek(terbuka()===buka,apa+': sidebar '+(buka?'tidak terbuka':'masih terbuka'));
+      cek(pemicu.every(b=>b.getAttribute('aria-expanded')===String(buka)),apa+': aria-expanded');
+      cek((getComputedStyle(document.body).overflowY==='hidden')===buka,apa+': kunci scroll belakang');
+      cek(ada($('#overlay'))===buka,apa+': overlay');
+      cek(ada($('#sidebar'))===buka,apa+': sidebar terlihat');
+    };
+    cek(hb.getAttribute('aria-label')&&ukuran44(hb)&&tersentuh(hb),'tombol menu header: nama/ukuran/terlihat');
+    for(const b of pemicu){
+      const nama=b===hb?'header':'nav bawah';
+      b.click();await tunda(300);keadaan(true,nama+' buka');
+      cek($('#sidebar').contains(document.activeElement),nama+': fokus tidak masuk sidebar');
+      cek(tersentuh(menu),nama+': tombol Menu tertutup saat sidebar terbuka');
+      cek($$('.snav .ni').filter(ada).every(ukuran44),nama+': target menu di bawah 44px');
+      cekLebar(nama+' sidebar terbuka');
+      escape();await tunda(300);keadaan(false,nama+' Escape');
+      cek(document.activeElement===b,nama+': fokus tidak kembali setelah Escape');
+      b.click();await tunda(300);
+      const luar=document.elementFromPoint(innerWidth-10,innerHeight/2);
+      cek(luar===$('#overlay'),nama+': area luar bukan overlay');$('#overlay').click();
+      await tunda(300);keadaan(false,nama+' overlay');
+      cek(document.activeElement===b,nama+': fokus tidak kembali setelah overlay');
+    }
+    menu.click();await tunda(300);menu.click();await tunda(300);keadaan(false,'Menu ditekan lagi');
+    menu.click();await tunda(300);
+    const tujuan=dapur?'bgn':'cashflow';
+    $$('.snav .ni').find(b=>b.getAttribute('onclick')==="nav('"+tujuan+"')").click();
+    await tunda(300);keadaan(false,'pilih halaman');cekHalaman(tujuan,true);
+  }
+  async function cekModal(ponsel){
+    nav('rekening');nav('daftar-po');
+    for(const id of ['modal-rek','modal-vendor-saya']){
+      openModal(id);await tunda(50);
+      const m=$('#'+id+' .modal'),r=m.getBoundingClientRect();
+      cek(r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&m.scrollWidth<=m.clientWidth+1,id+': keluar dari layar');
+      cek($$('#'+id+' .mf .btn').filter(ada).every(tersentuh)&&$$('#'+id+' .mf .btn').some(ada),id+': tombol footer tertutup');
+      if(ponsel){
+        cek(getComputedStyle(document.body).overflowY==='hidden',id+': halaman belakang masih bisa bergulir');
+        cek(!tersentuh(bn('menu')),id+': navigasi bawah menutupi modal');
+        cek($$('#'+id+' .mf .btn').filter(ada).every(b=>b.getBoundingClientRect().height>=43.9),id+': tombol footer di bawah 44px');
+      }
+      history.back();await sampai(()=>!$('#'+id).classList.contains('open'),id+' tertutup oleh back');
+      cek(_currentPage==='daftar-po',id+': back memindahkan halaman');
+    }
+    cek(getComputedStyle(document.body).overflowY!=='hidden','scroll tetap terkunci setelah modal ditutup');
+  }
+  async function cekPonsel(){
+    const harap=dapur?['bgn','menu']:[...PINTASAN,'menu'],tampil=$$('.bn').filter(ada);
+    cek(tampil.map(b=>b.dataset.page).join()===harap.join(),'tombol nav bawah: '+tampil.map(b=>b.dataset.page));
+    tampil.forEach(b=>cek(tersentuh(b)&&ukuran44(b)&&b.getAttribute('aria-label')&&b.scrollWidth<=b.clientWidth+1,'nav bawah '+b.dataset.page+': ukuran/nama/terpotong'));
+    if(!dapur)for(const n of PINTASAN.slice().reverse()){
+      window.scrollTo(0,500);bn(n).click();await tunda(100);cekHalaman(n,true);
+      cek(window.scrollY===0,n+': tidak mulai dari atas');
+      const i=history.state.i;bn(n).click();cek(history.state.i===i,n+': ketuk ulang menambah riwayat');
+    }
+    // Isi paling bawah harus bisa digulir sampai lepas dari navigasi bawah
+    window.scrollTo(0,document.documentElement.scrollHeight);await tunda(50);
+    const akhir=$('.page.active .pc').getBoundingClientRect().bottom;
+    cek(akhir<=$('.bnav').getBoundingClientRect().top+1,'isi terakhir tertutup navigasi bawah');
+    window.scrollTo(0,0);
+    await cekMenu();
+  }
+  async function cekDesktop(){
+    cek(!ada($('#mob-hdr'))&&!ada($('.bnav')),'header/nav ponsel tampil di desktop');
+    const s=$('#sidebar').getBoundingClientRect();
+    cek(ada($('#sidebar'))&&s.left===0&&s.width===220&&$('.main').getBoundingClientRect().left===220,'tata letak sidebar desktop berubah');
+    cek(!ada($('#overlay')),'overlay tampil di desktop');
+    if(dapur)return;
+    nav('daftar-po');cek(getComputedStyle($('#srch')).fontSize==='12px','ukuran isian desktop berubah');
+  }
+
+  window.addEventListener('load',async()=>{
+    try{
+      const ponsel=innerWidth<=720;
+      await sampai(()=>dapur?_currentPage==='bgn'&&_bg.day:_dataLoaded&&history.state&&history.state.page==='dash','data sintetis termuat');
+      await tunda(200);
+      cekHalaman(dapur?'bgn':'dash',ponsel);
+      if(ponsel)await cekPonsel();else await cekDesktop();
+      if(dapur){
+        cek($$('.snav .ni').filter(e=>getComputedStyle(e).display!=='none').map(e=>e.id).join()==='ni-bgn','sidebar dapur memuat halaman lain');
+        nav('dash');await tunda(50);cekHalaman('bgn',ponsel);
+        cek(_currentPage==='bgn','akun dapur bisa membuka Dashboard');
+      }else{
+        await cekRiwayat(ponsel);await cekModal(ponsel);await cekSemuaHalaman(ponsel);
+        nav('dash');
+      }
+    }catch(e){gagal.push('berhenti: '+e.message);}
+    galat.forEach(g=>gagal.push('galat JS: '+g));
+    parent.postMessage({ponsel:true,lulus,gagal},'*');
+  });
+})();

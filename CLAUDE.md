@@ -67,7 +67,7 @@ Reads always go through `_cache` (never direct Firestore reads). Writes use `sav
 
 Accessors follow the pattern `getPOs()`, `getInvV()`, `getInvD()`, `getReks()`, `getMaster()` — these return `_cache.*` directly. Mutations write back to `_cache` then call `saveData([key])`.
 
-**Navigation** — `nav(name)` activates a page by toggling `.active` class. Pages are `<div class="page" id="page-*">`. The active page name is tracked in `_currentPage`.
+**Navigation** — `nav(name)` activates a page by toggling `.active` class. Pages are `<div class="page" id="page-*">`. The active page name is tracked in `_currentPage`. On phones (<=720px) `nav()` also updates the header title and bottom nav through `_segarkanNavPonsel()`; the title is read from the page's `.ph-t`, so every page needs one. Bottom-nav buttons use class `.bn`, never `.ni` (`nav()` finds `.ni` by index). Browser test: `node tests/ponsel/buat-uji.js` (see `tests/README.md`).
 
 **Linking model** — the core entity graph is `PO → invV (Invoice Vendor) → invD (Invoice Dapur)`. Items are linked by:
 - `invV.po_id` → PO

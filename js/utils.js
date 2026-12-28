@@ -159,8 +159,54 @@ function getVendorObj(nama){
 function showToast(msg,err){const t=document.getElementById('toast');t.textContent=msg;t.style.background=err?'var(--dn)':'var(--tx)';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2400);}
 function openModal(id){document.getElementById(id).classList.add('open');}
 function closeModal(id){document.getElementById(id).classList.remove('open');}
-function toggleSidebar(){document.getElementById('sidebar').classList.toggle('open');document.getElementById('overlay').classList.toggle('show');}
-function closeSidebar(){document.getElementById('sidebar').classList.remove('open');document.getElementById('overlay').classList.remove('show');}
+
+// ===== SIDEBAR & NAVIGASI PONSEL =====
+const _mqPonsel=window.matchMedia?window.matchMedia('(max-width:720px)'):null; // sama dengan css/style.css
+let _pemicuSidebar=null; // tombol yang membuka sidebar, penerima fokus saat ditutup
+function _setSidebar(buka){
+  document.getElementById('sidebar').classList.toggle('open',buka);
+  document.getElementById('overlay').classList.toggle('show',buka);
+  document.body.classList.toggle('menu-open',buka); // menahan scroll halaman di belakang
+  document.querySelectorAll('[aria-controls="sidebar"]').forEach(b=>b.setAttribute('aria-expanded',String(buka)));
+  const main=document.querySelector('.main');if(main)main.toggleAttribute('inert',buka);
+}
+function toggleSidebar(pemicu){
+  const sb=document.getElementById('sidebar');
+  if(sb.classList.contains('open')){closeSidebar(true);return;}
+  _pemicuSidebar=pemicu||document.activeElement; // Safari tidak memfokuskan tombol yang disentuh
+  _setSidebar(true);
+  // Sidebar bertransisi 200ms; fokus baru dipindah saat benar-benar tampil.
+  setTimeout(()=>{
+    if(sb.classList.contains('open'))(sb.querySelector('.ni.active')||sb.querySelector('.ni'))?.focus();
+  },220);
+}
+// kePemicu: ditutup tanpa memilih halaman → fokus kembali ke tombol pembuka.
+// Lewat nav() fokus pindah ke judul halaman, karena menu yang dipilih sudah hilang.
+function closeSidebar(kePemicu){
+  if(!document.getElementById('sidebar').classList.contains('open'))return;
+  _setSidebar(false);
+  (kePemicu===true&&_pemicuSidebar||document.getElementById('mob-title'))?.focus({preventScroll:true});
+  _pemicuSidebar=null;
+}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||document.querySelector('.modal-bg.open'))return;
+  if(document.getElementById('sidebar')?.classList.contains('open')){e.preventDefault();closeSidebar(true);}
+});
+// Layar dilebarkan/diputar ke tata letak desktop: jangan tinggalkan overlay & kunci scroll
+_mqPonsel?.addEventListener?.('change',()=>closeSidebar());
+// Judul header + penanda halaman aktif. Halaman tanpa pintasan ditandai di "Menu".
+function _segarkanNavPonsel(name){
+  const judul=document.getElementById('mob-title');
+  if(judul)judul.textContent=document.querySelector('#page-'+name+' .ph-t')?.textContent||'SIMS';
+  const tombol=[...document.querySelectorAll('.bn')];
+  const pintasan=tombol.some(b=>b.dataset.page===name)&&(name!=='bgn'||document.body.classList.contains('mode-dapur'));
+  const aktif=pintasan?name:'menu';
+  tombol.forEach(b=>{
+    const on=b.dataset.page===aktif;b.classList.toggle('active',on);
+    if(on)b.setAttribute('aria-current',aktif==='menu'?'true':'page');else b.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('.ni').forEach(b=>{if(b.classList.contains('active'))b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+}
 
 // Populate rekening select — show inline add if empty
 function populateRek(selId,emptyId='',selectedId=''){
@@ -185,11 +231,13 @@ const PAGES=['dash','po-baru','daftar-po','detail-po','pov','inv-vendor','inv-da
 function nav(name){
   // Akun tim keuangan dapur hanya boleh di Dokumen BGN (tombol ←, back browser, tautan lain)
   if(document.body.classList.contains('mode-dapur')&&name!=='bgn')name='bgn';
+  const ganti=_currentPage!==name;
   _currentPage=name; // track for real-time re-render
   PAGES.forEach(p=>{const el=document.getElementById('page-'+p);if(el)el.classList.toggle('active',p===name);});
   document.querySelectorAll('.ni').forEach(b=>b.classList.remove('active'));
   const MAP={dash:0,'po-baru':1,'daftar-po':2,pov:3,'inv-vendor':4,'inv-dapur':5,'arsip-nota':6,cashflow:7,rekening:8,konsumsi:9,'laporan-keu':10,master:11,kopra:12,bgn:13};
   const i=MAP[name];if(i!==undefined)document.querySelectorAll('.ni')[i]?.classList.add('active');
+  _segarkanNavPonsel(name);
   closeSidebar();closeStatPopup();
   renderPOShortcut();
   if(name==='dash')renderDashboard();
@@ -208,6 +256,8 @@ function nav(name){
   if(name==='po-baru')initPOForm();
   _pushNavState();
   renderBackBtn();
+  // Ponsel: halaman baru mulai dari atas; back/forward memakai posisi dari browser
+  if(ganti&&!_navRestoring&&_mqPonsel?.matches)window.scrollTo(0,0);
 }
 
 // ===== RIWAYAT NAVIGASI — back seperti di browser =====

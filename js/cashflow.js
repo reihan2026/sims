@@ -145,14 +145,17 @@ function renderRekening(){
     <div class="met"><div class="ml">Rekening</div><div class="mv">${reks.length}</div></div>`;
   document.getElementById('rek-tbody').innerHTML=reks.length?reks.map(r=>{
     const u=usage[r.id]||0;const k=(r.pengembalian||[]).reduce((s,p)=>s+p.jumlah,0);const sisa=u-k;const pct=u>0?Math.min(100,(k/u*100)):0;
-    return`<tr>
-      <td><div style="font-weight:500;font-size:13px">${r.nama}</div><div style="font-size:10px;color:var(--t3);font-family:var(--mn)">${r.pj||''}${r.no?' · '+r.no:''}</div><div style="font-size:10px;color:var(--ac);margin-top:1px">Terima dari dapur: ${fmtF(masukRek[r.id]||0)}</div></td>
-      <td class="num a">${fmtF(u)}</td><td class="num g">${fmtF(k)}</td>
-      <td class="num ${sisa>0?'r':'g'}">${fmtF(sisa)}</td>
-      <td style="min-width:80px"><div style="height:4px;background:var(--bd);border-radius:2px;margin-bottom:2px"><div style="height:4px;background:var(--ac);border-radius:2px;width:${pct.toFixed(0)}%"></div></div><div style="font-size:10px;color:var(--t3);font-family:var(--mn)">${pct.toFixed(0)}%</div></td>
-      <td><div class="bg"><button class="btn bxs bi" onclick="openKembali('${r.id}')">+ Kembali</button><button class="btn bxs bd-" onclick="delRek('${r.id}')">Hapus</button></div></td>
+    // role eksplisit: di HP baris tampil sebagai grid, yang bisa menghapus semantik tabel.
+    // .rek-lb = label kolom yang terlihat di HP; teksnya harus sama dengan <th> di index.html.
+    return`<tr role="row">
+      <td role="cell"><div class="rek-nm">${r.nama}</div><div class="rek-sub">${r.pj||''}${r.no?' · '+r.no:''}</div><div class="rek-in">Terima dari dapur: ${fmtF(masukRek[r.id]||0)}</div></td>
+      <td role="cell" class="num a"><span class="rek-lb">Total digunakan</span> <span class="rek-val">${fmtF(u)}</span></td>
+      <td role="cell" class="num g"><span class="rek-lb">Dikembalikan</span> <span class="rek-val">${fmtF(k)}</span></td>
+      <td role="cell" class="num ${sisa>0?'r':'g'}"><span class="rek-lb">Saldo</span> <span class="rek-val">${fmtF(sisa)}</span></td>
+      <td role="cell" class="rek-prog"><span class="rek-lb">Progress</span><div class="rek-bar"><div style="width:${pct.toFixed(0)}%"></div></div><div class="rek-pct">${pct.toFixed(0)}%</div></td>
+      <td role="cell"><div class="bg"><button class="btn bxs bi" onclick="openKembali('${r.id}')">+ Kembali</button><button class="btn bxs bd-" onclick="delRek('${r.id}')">Hapus</button></div></td>
     </tr>`;
-  }).join(''):`<tr><td colspan="6"><div class="empty">Belum ada rekening. Tambah di Master Data.</div></td></tr>`;
+  }).join(''):`<tr role="row"><td role="cell" colspan="6"><div class="empty">Belum ada rekening. Tambah di Master Data.</div></td></tr>`;
   const allPay=[];
   invV.forEach(iv=>(iv.payments||[]).forEach(p=>allPay.push({...p,no:iv.no,pihak:iv.vendor,dir:'out'})));
   invD.forEach(iv=>(iv.payments||[]).forEach(p=>allPay.push({...p,no:iv.no,pihak:iv.dapur,dir:'in'})));

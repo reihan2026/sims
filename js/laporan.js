@@ -1173,7 +1173,7 @@ function _lkRenderTable(tab,data){
       <th style="text-align:right">Profit Bersih</th><th style="text-align:right">Margin</th><th style="text-align:right">PO</th>
     </tr></thead><tbody>${keys.map(k=>{
       const m=monthly[k];const pct=m.revenue>0?(m.profit/m.revenue*100):0;
-      const pc=m.profit>=0?'#16a34a':'#dc2626';
+      const pc=m.profit>=0?'var(--ac)':'var(--dn)';
       return`<tr>
         <td style="font-weight:500">${_fmtBulan(k)}</td>
         <td style="text-align:right;font-family:var(--mn)">${fmt(m.revenue)}</td>
@@ -1194,7 +1194,7 @@ function _lkRenderTable(tab,data){
       <th style="text-align:right">Ongkir</th><th style="text-align:right">Cashback</th>
       <th style="text-align:right">Profit Bersih</th><th style="text-align:right">Margin</th>
     </tr></thead><tbody>${byPO.sort((a,b)=>b.po.date.localeCompare(a.po.date)).map(({po,revenue,modal,ongkir,cashback,profit})=>{
-      const pct=revenue>0?(profit/revenue*100):0;const pc=profit>=0?'#16a34a':'#dc2626';
+      const pct=revenue>0?(profit/revenue*100):0;const pc=profit>=0?'var(--ac)':'var(--dn)';
       return`<tr>
         <td><a href="#" onclick="showDetail('${po.id}');return false;" style="color:var(--ac);font-weight:500">${po.no}</a></td>
         <td style="font-size:12px">${po.dapur}</td>
@@ -1221,7 +1221,7 @@ function _lkRenderTable(tab,data){
         <td style="font-weight:500">${nama}</td>
         <td style="text-align:right;font-family:var(--mn)">${fmt(v.modal)}</td>
         <td style="text-align:right;font-family:var(--mn)">${fmt(v.ongkir)}</td>
-        <td style="text-align:right;font-family:var(--mn);color:#06b6d4">${fmt(v.cashback)}</td>
+        <td style="text-align:right;font-family:var(--mn);color:var(--tl)">${fmt(v.cashback)}</td>
         <td style="text-align:right;font-family:var(--mn);font-weight:600">${fmt(net)}</td>
         <td style="text-align:right;font-family:var(--mn);color:var(--t3)">${pct.toFixed(1)}%</td>
       </tr>`;

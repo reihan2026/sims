@@ -21,7 +21,7 @@ function cocokHalaman(k,{utang,bayar}){
   const angka=l=>met.split(l+'</div>')[1].match(/class="mv num[^>]*>([^<]*)</)[1];
   assert.equal(angka('Utang vendor'),k.js('fmt('+utang+')'),'utang vendor');
   assert.equal(angka('Sudah bayar'),k.js('fmt('+bayar+')'),'cashflow keluar');
-  assert.equal(spasi(k.el['rek-tbody'].innerHTML).match(/<td class="num a">([^<]*)<\/td>/)[1],rupiah(bayar),'pemakaian rekening');
+  assert.equal(spasi(k.el['rek-tbody'].innerHTML).match(/<td role="cell" class="num a"><span class="rek-lb">Total digunakan<\/span> <span class="rek-val">([^<]*)<\/span><\/td>/)[1],rupiah(bayar),'pemakaian rekening');
 }
 
 test('dua pengguna membayar invoice berbeda bersamaan: keduanya tersimpan',async()=>{

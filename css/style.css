@@ -81,6 +81,10 @@ input[type=checkbox],input[type=radio]{width:auto}
 .tbl td.num-cell{white-space:nowrap;font-family:var(--mn);text-align:right}
 .tbl td.txt-cell{word-break:break-word;min-width:60px}
 .tbl tr:last-child td{border-bottom:none}.tbl tr:hover td{background:var(--bg)}
+/* Label per sel hanya tampil di HP; di desktop <th> sudah terlihat */
+.tbl-rek .rek-lb{display:none}
+.rek-nm{font-weight:500;font-size:13px}.rek-sub{font-size:10px;color:var(--t3);font-family:var(--mn)}.rek-in{font-size:10px;color:var(--ac);margin-top:1px}
+.rek-prog{min-width:80px}.rek-bar{height:4px;background:var(--bd);border-radius:2px;margin-bottom:2px}.rek-bar>div{height:4px;background:var(--ac);border-radius:2px}.rek-pct{font-size:10px;color:var(--t3);font-family:var(--mn)}
 .divider{height:1px;background:var(--bd);margin:11px 0}
 .empty{text-align:center;padding:22px 16px;color:var(--t3);font-size:12px}
 .invv-edit-panel{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:10px 12px;margin:4px 0 6px;font-size:12px;display:none}
@@ -438,6 +442,29 @@ body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni
   .tbl-po-aktif tr:hover td{background:none}
   .tbl-po-aktif .po-prog{min-width:0}
   .tbl-po-aktif .btn{min-width:72px;min-height:44px;justify-content:center;font-size:13px}
+
+  /* Rekap per rekening: identitas, empat angka (2x2), lalu aksi.
+     Label kolom adalah teks HTML (.rek-lb) dari renderRekening di js/cashflow.js. */
+  .tbl-rek,.tbl-rek tbody{display:block}
+  /* Kolom tetap tersedia bagi pembaca layar saat baris ditampilkan sebagai kartu. */
+  .tbl-rek thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .tbl-rek tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:1px solid var(--bd)}
+  .tbl-rek tr:first-child{padding-top:0}
+  .tbl-rek tr:last-child{padding-bottom:0;border-bottom:none}
+  .tbl-rek td{min-width:0;padding:0;border:none;overflow-wrap:anywhere}
+  .tbl-rek tr:hover td{background:none}
+  .tbl-rek td:first-child,.tbl-rek td:nth-child(6){grid-column:1/-1}
+  .tbl-rek td.num{font-size:clamp(13px,3.7vw,15px);line-height:1.4;font-weight:600}
+  .tbl-rek .rek-lb{display:block;margin-bottom:3px;font:500 12px/1.4 var(--sn);color:var(--t2)}
+  .tbl-rek .rek-nm{font-size:15px;line-height:1.4;font-weight:600}
+  .tbl-rek .rek-sub,.tbl-rek .rek-in{margin-top:2px;font-size:12px;line-height:1.5}
+  .tbl-rek .rek-bar,.tbl-rek .rek-bar>div{height:6px;border-radius:3px}
+  .tbl-rek .rek-pct{font-size:13px;color:var(--t2)}
+  .tbl-rek .bg{gap:12px}
+  .tbl-rek .btn{flex:1 1 0;min-height:44px;justify-content:center;font-size:14px}
+  /* Pembungkus tabel memotong garis fokus di luar tombol */
+  .tbl-rek .btn:focus-visible{outline-offset:-3px}
+  .tbl-rek .empty{font-size:14px;line-height:1.5}
 
   /* Cari + saring sebagai satu kelompok */
   .fbar-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px;margin-bottom:12px;background:var(--sf);border:1px solid var(--bd);border-radius:var(--rl)}

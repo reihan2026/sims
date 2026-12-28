@@ -78,7 +78,7 @@ window.pratinjauAuto=async function(db,q){
     const met=l=>{const m=[...document.querySelectorAll('#cf-met .met')].find(x=>x.querySelector('.ml').textContent===l);return tampak(m)&&spasi(m.querySelector('.mv').textContent);};
     await periksa('Cashflow: utang Rp 130.000, sudah bayar Rp 290.000',met('Utang vendor')==='Rp 130.000'&&met('Sudah bayar')==='Rp 290.000');
     nav('rekening');
-    const pakai=document.querySelector('#rek-tbody td.num.a');
+    const pakai=document.querySelector('#rek-tbody td.num.a .rek-val');
     await periksa('Rekening: pemakaian Rp 290.000',tampak(pakai)&&spasi(pakai.textContent)==='Rp 290.000');
     $('auto-akhir').textContent=document.title='LULUS';
   }catch(e){$('auto-akhir').textContent='GAGAL: '+e.message;document.title='GAGAL';}

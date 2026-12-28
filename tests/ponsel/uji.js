@@ -167,6 +167,9 @@
     await sentuh($('#page-dash .ph .bp'),'dash: Input PO');
     const gayaFilter=getComputedStyle($('#dash-dapur-filter'));
     cek(gayaFilter.color!==gayaFilter.backgroundColor,'dash: teks filter dapur sewarna latarnya');
+    await tunda(150);
+    cekWarna([[$('#mob-hdr'),'230, 240, 232','header'],[$('#page-dash .ph'),'230, 240, 232','kepala halaman'],[$('#sidebar'),'221, 233, 223','sidebar']]);
+    cekTerbaca([[$('#mob-title'),'judul header'],[$('.hamburger'),'tombol menu'],[$('#hdr-date'),'tanggal'],[$('#dash-dapur-filter'),'filter dapur'],[$('#page-dash .ph .bp'),'Input PO'],[bn('dash'),'nav bawah aktif'],[bn('dash').querySelector('svg'),'ikon nav aktif'],[bn('daftar-po'),'nav bawah biasa']]);
     await sentuh($('#backup-reminder .btn'),'dash: Backup sekarang');
     const kartu=$$('.kpi').map(e=>e.getBoundingClientRect());
     cek(kartu.every((r,i)=>i%2?Math.abs(r.top-kartu[i-1].top)<1&&r.left>kartu[i-1].right:!i||r.top>kartu[i-1].bottom),'dash: kartu KPI bukan dua kolom terpisah');
@@ -239,6 +242,16 @@
     const a=terang(getComputedStyle(e).color),b=terang(latar);
     return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
   }
+  // Palet Pastel Sage: warna permukaan yang dirender harus persis pilihan pengguna
+  function cekWarna(khusus){
+    const kpi=$$('.kpi');
+    for(const [e,rgb,apa] of [[document.body,'247, 250, 246','kanvas'],[kpi[0],'255, 240, 230','KPI keluar'],[kpi[1],'231, 243, 233','KPI masuk'],[kpi[2],'255, 255, 255','kartu KPI'],...khusus])
+      cek(e&&getComputedStyle(e).backgroundColor==='rgb('+rgb+')','warna '+apa+' bukan rgb('+rgb+')');
+  }
+  function cekTerbaca(daftar){
+    for(const [e,apa] of [...daftar,...$$('.kpi-l,.kpi-v,.kpi-s').map(e=>[e,'KPI "'+e.textContent+'"'])])
+      cek(ada(e)&&kontras(e)>=4.5,'dash: '+apa+' tidak terbaca');
+  }
   async function cekDashDesktop(){
     nav('dash');window.scrollTo(0,0);await tunda(200);
     const kpi=$$('.kpi'),r=kpi.map(e=>e.getBoundingClientRect());
@@ -253,9 +266,9 @@
       cek(new Set(latar.slice(0,3)).size===3&&new Set(latar.slice(2)).size===1,'dash: dua kartu kas hari ini tidak dibedakan');
     }
     const ph=$('#page-dash .ph'),filter=$('#dash-dapur-filter'),aksi=$('#page-dash .ph .bp');
-    cek(getComputedStyle(ph).backgroundColor===getComputedStyle($('#sidebar')).backgroundColor,'dash: kepala halaman tidak menyatu dengan sidebar');
-    for(const [e,apa] of [[ph.querySelector('.ph-t'),'judul'],[$('#hdr-date'),'tanggal'],[filter,'filter dapur'],[aksi,'Input PO'],[$('.ni.active'),'menu aktif'],[$('.nsec'),'judul grup menu']])
-      cek(ada(e)&&kontras(e)>=4.5,'dash: '+apa+' tidak terbaca');
+    cekWarna([[$('#sidebar'),'221, 233, 223','sidebar'],[ph,'230, 240, 232','kepala halaman']]);
+    cekTerbaca([[ph.querySelector('.ph-t'),'judul'],[$('#hdr-date'),'tanggal'],[filter,'filter dapur'],[aksi,'Input PO'],[$('.ni.active'),'menu aktif'],[$('.ni:not(.active)'),'menu biasa'],[$('.nsec'),'judul grup menu'],
+      [$('.slogo-s'),'keterangan logo'],[$('#gsearch-input'),'pencarian'],[$('#user-display-name'),'nama pengguna'],[$('#save-status'),'status simpan'],[$('#sf-backup .btn'),'tombol Backup']]);
     cek(tersentuh(filter)&&tersentuh(aksi),'dash: filter atau Input PO tertutup');
     cek(ph.getBoundingClientRect().right-aksi.getBoundingClientRect().right<=32,'dash: aksi kepala halaman tidak di kanan');
     cek(ada($('.ag-hdr'))&&$('.ag-hdr').getBoundingClientRect().bottom<=innerHeight,'dash: agenda tidak terlihat di layar pertama');

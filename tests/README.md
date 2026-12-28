@@ -26,7 +26,8 @@ modal (setiap isian terlihat bersama labelnya, judul dan footer tetap), mode dap
 KPI, agenda, dan PO aktif di dashboard; filter, tombol kartu, dan menu ⋯ di Daftar PO dan
 kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO. Di desktop dan
 laptop: enam kartu KPI terpisah beserta susunan barisnya, kontras teks kepala halaman, filter
-dan sidebar, agenda di layar pertama, dan PO aktif tanpa geser samping.
+dan sidebar, agenda di layar pertama, dan PO aktif tanpa geser samping. Di semua lebar
+(akun tim): warna permukaan palet Pastel Sage dan kontras teks dashboard minimal 4,5:1.
 
 Batasnya: semua script eksternal dan Google Fonts dibuang, jadi grafik kosong dan
 lebar huruf sedikit berbeda. Di iframe `env(safe-area-inset-*)` selalu 0 dan Escape berupa event

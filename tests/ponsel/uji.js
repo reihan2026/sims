@@ -165,6 +165,11 @@
     cek($$('.kpi').length===6&&$$('.kpi-v').every(muat),'dash: angka KPI hilang atau terpotong');
     await sentuh($('#dash-dapur-filter'),'dash: filter dapur');
     await sentuh($('#page-dash .ph .bp'),'dash: Input PO');
+    const gayaFilter=getComputedStyle($('#dash-dapur-filter'));
+    cek(gayaFilter.color!==gayaFilter.backgroundColor,'dash: teks filter dapur sewarna latarnya');
+    await sentuh($('#backup-reminder .btn'),'dash: Backup sekarang');
+    const kartu=$$('.kpi').map(e=>e.getBoundingClientRect());
+    cek(kartu.every((r,i)=>i%2?Math.abs(r.top-kartu[i-1].top)<1&&r.left>kartu[i-1].right:!i||r.top>kartu[i-1].bottom),'dash: kartu KPI bukan dua kolom terpisah');
     const bagian=$('.agenda-sec-hdr');await sentuh(bagian,'dash: judul agenda');
     if(bagian){
       const isi=document.getElementById(bagian.getAttribute('aria-controls'));

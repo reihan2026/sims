@@ -97,6 +97,14 @@ input[type=checkbox],input[type=radio]{width:auto}
   .tbl-ua span.ua-lb{display:none}
   .tbl-ua label.ua-lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
+/* Vendor & mitra (renderMaster di js/master.js); tampilan kartu di HP ada di akhir berkas */
+.vnd-wrap{overflow-x:auto}
+.tbl-vnd .vnd-lb{display:none}
+.tbl-vnd .vnd-mitra{background:color-mix(in srgb,var(--ac) 4%,transparent)}
+.tbl-vnd .vnd-nm{font-weight:500}
+.tbl-vnd .vnd-tag{margin-left:3px;background:var(--ac);color:#fff;font-size:9px}
+.tbl-vnd .vnd-rek{font-size:11px;color:var(--t2)}
+.tbl-vnd .vnd-hp{font-family:var(--mn);font-size:11px}
 .divider{height:1px;background:var(--bd);margin:11px 0}
 .empty{text-align:center;padding:22px 16px;color:var(--t3);font-size:12px}
 .invv-edit-panel{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:10px 12px;margin:4px 0 6px;font-size:12px;display:none}
@@ -856,8 +864,6 @@ body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni
   #dapur-list .bg,#vendor-tbl .bg{flex-wrap:nowrap}
   #dapur-list .bg,#page-master .card .btn{flex-shrink:0}
   #log-list .btn{max-width:100%;margin:4px 0;white-space:normal}
-  /* Pembungkus tabel vendor memotong garis fokus di luar tombol */
-  #vendor-tbl .btn:focus-visible{outline-offset:-3px}
 
   /* Pengguna terdeteksi: satu kartu per akun — identitas, isian, aktivitas, Simpan */
   .ua-wrap{overflow:visible}
@@ -877,4 +883,20 @@ body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni
   .tbl-ua .ua-jml,.tbl-ua .ua-tgl{font-size:13px;color:var(--tx)}
   .tbl-ua .btn{width:100%;font-weight:600}
   #users-admin-list .empty{font-size:14px;line-height:1.5}
+
+  /* Vendor & mitra: satu kartu per baris — nama, kategori/rekening, HP + cashback, aksi */
+  #page-master .vnd-wrap{overflow:visible}
+  #page-master .tbl-vnd{display:block;position:relative}
+  #page-master .tbl-vnd thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  #page-master .tbl-vnd tbody{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  #page-master .tbl-vnd tbody tr{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;padding:12px;border:1px solid var(--bd);border-radius:10px}
+  #page-master .tbl-vnd td{min-width:0;padding:0;border:none;font-size:13px;line-height:1.5;color:var(--tx);overflow-wrap:anywhere}
+  #page-master .tbl-vnd tr:hover td{background:none}
+  #page-master .tbl-vnd td:first-child,#page-master .tbl-vnd td:nth-child(2),#page-master .tbl-vnd td:last-child{grid-column:1/-1}
+  #page-master .tbl-vnd .vnd-nm{font-size:15px;line-height:1.4;font-weight:600}
+  #page-master .tbl-vnd .vnd-lb{display:block;margin-bottom:4px;font:500 12px/1.4 var(--sn);color:var(--t2)}
+  #page-master .tbl-vnd .vnd-tag{font-size:11px}
+  #page-master .tbl-vnd .cat-badge{max-width:100%;font-size:12px}
+  #page-master .tbl-vnd .btn{flex:1 1 0;font-weight:600}
+  #page-master .tbl-vnd .empty{font-size:14px;line-height:1.5}
 }

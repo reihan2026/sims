@@ -232,6 +232,42 @@
     cek(!kecil.length,'master: tombol di bawah 44px ('+kecil.map(b=>b.textContent.trim()).join(', ')+')');
     window.scrollTo(0,0);
   }
+  // Vendor & mitra: kartu di ponsel, tabel di desktop. Baris uji hanya ada di _cache
+  // selama pemeriksaan ini (tanpa saveData), lalu dikembalikan.
+  async function cekVendor(ponsel){
+    nav('master');await tunda(150);
+    const m=getMaster(),vendorAsli=m.vendor,mitraAsli=_cache.vendor_saya;
+    const MITRA='PT Mitra Sintetis Penyedia Bahan Pangan Nusantara Sejahtera',PANJANG='CV "Uji" PemasokSayurTanpaSpasiYangSangatPanjangSekaliNamanya',REK='BankPembangunanDaerahSintetis 123456789012345678901234567890';
+    const lebar=(wrap,apa)=>{cekLebar('master '+apa);if(ponsel)cek(wrap.scrollWidth<=wrap.clientWidth+1,'master: '+apa+' harus digeser ke samping');};
+    try{
+      _cache.vendor_saya=[{id:'VSUJI',nama:MITRA,telp:'+62 812-0000-0000-000',alamat:'',rekening:[{bank:'BankPembangunanDaerahSintetis',no:'123456789012345678901234567890',atas:''},{bank:'BCA',no:'0000000001',atas:''}]}];
+      m.vendor=[...vendorAsli,{nama:PANJANG,kat:'Sayur',hp:'0812-0000-0000',cashback:true,cashback_pct:12.5}];
+      renderMaster();await tunda(50);
+      const wrap=$('#page-master .vnd-wrap'),tabel=wrap.querySelector('table'),baris=$$('#vendor-tbl tr'),akhir=vendorAsli.length;
+      cek(baris.length===akhir+2&&baris[0].cells[0].textContent===MITRA+' MITRA'&&baris[akhir+1].cells[0].textContent===PANJANG,'master: urutan mitra lalu vendor berubah');
+      cek(tabel.getAttribute('role')==='table'&&tabel.querySelectorAll('[role=columnheader]').length===5&&baris.every(b=>b.getAttribute('role')==='row'&&b.querySelectorAll('[role=cell]').length===5),'master: hubungan tabel vendor hilang');
+      lebar(wrap,'vendor');
+      const KASUS=[[baris[0],'mitra',MITRA,'Rekening',[REK,'BCA 0000000001','+62 812-0000-0000-000'],["openModalVendorSaya('VSUJI')","delVendorSaya('VSUJI')"]],
+        [baris[akhir+1],'vendor',PANJANG,'Kategori',['Sayur','0812-0000-0000','CB ~12.5%'],['editVendor('+akhir+')','rmVendor('+akhir+')']]];
+      for(const [b,jenis,nama,label,nilai,aksi] of KASUS){
+        cek(nilai.every(n=>b.textContent.includes(n)),'master: nilai '+jenis+' hilang');
+        const lb=[...b.querySelectorAll('.vnd-lb')],tombol=[...b.querySelectorAll('button')];
+        cek(lb.map(e=>e.textContent).join('|')===label+'|No. HP / Telp|Cashback'&&lb.every(e=>ada(e)===ponsel),'master: label '+jenis+' salah atau tampil di layar yang keliru');
+        cek(tombol.map(e=>e.textContent).join()==='Edit,Hapus'&&tombol.map(e=>e.getAttribute('onclick')).join()===aksi.join(),'master: aksi '+jenis+' berubah');
+        cek(tombol.every(e=>e.getAttribute('aria-label')===e.textContent+' '+jenis+' '+nama),'master: nama tombol '+jenis+' tanpa identitas');
+        if(ponsel)cek([...b.cells].every(muat),'master: isi '+jenis+' terpotong');
+        for(const e of tombol){
+          e.scrollIntoView({block:'center',inline:'nearest'});await tunda(30);
+          cek(tersentuh(e)&&(!ponsel||ukuran44(e)),'master: '+e.textContent+' '+jenis+' tertutup atau di bawah 44px');
+        }
+      }
+      if(!ponsel)cek(getComputedStyle(tabel).display==='table'&&baris.every(b=>getComputedStyle(b).display==='table-row'&&[...b.cells].every(c=>getComputedStyle(c).display==='table-cell')),'master: tabel vendor desktop berubah');
+      _cache.vendor_saya=[];m.vendor=[];renderMaster();await tunda(30);
+      const kosong=$('#vendor-tbl .empty');
+      cek(ada(kosong)&&kosong.textContent==='Belum ada vendor'&&muat(kosong),'master: keterangan vendor kosong tidak tampil');
+      lebar(wrap,'vendor kosong');
+    }finally{_cache.vendor_saya=mitraAsli;m.vendor=vendorAsli;renderMaster();window.scrollTo(0,0);}
+  }
   async function cekPonsel(){
     const harap=dapur?['bgn','menu']:[...PINTASAN,'menu'],tampil=$$('.bn').filter(ada);
     cek(tampil.map(b=>b.dataset.page).join()===harap.join(),'tombol nav bawah: '+tampil.map(b=>b.dataset.page));
@@ -314,6 +350,7 @@
       }else{
         if(ponsel)await cekOperasional();
         await cekMaster(ponsel);
+        await cekVendor(ponsel);
         await cekRiwayat(ponsel);await cekModal(ponsel);await cekSemuaHalaman(ponsel);
         nav('dash');
       }

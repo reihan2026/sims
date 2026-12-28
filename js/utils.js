@@ -168,6 +168,7 @@ function _setSidebar(buka){
   document.getElementById('overlay').classList.toggle('show',buka);
   document.body.classList.toggle('menu-open',buka); // menahan scroll halaman di belakang
   document.querySelectorAll('[aria-controls="sidebar"]').forEach(b=>b.setAttribute('aria-expanded',String(buka)));
+  document.querySelectorAll('.bn:not(.bn-menu)').forEach(b=>b.toggleAttribute('inert',buka));
   const main=document.querySelector('.main');if(main)main.toggleAttribute('inert',buka);
 }
 function toggleSidebar(pemicu){
@@ -183,9 +184,11 @@ function toggleSidebar(pemicu){
 // kePemicu: ditutup tanpa memilih halaman → fokus kembali ke tombol pembuka.
 // Lewat nav() fokus pindah ke judul halaman, karena menu yang dipilih sudah hilang.
 function closeSidebar(kePemicu){
-  if(!document.getElementById('sidebar').classList.contains('open'))return;
+  const sb=document.getElementById('sidebar');
+  if(!sb.classList.contains('open'))return;
   _setSidebar(false);
-  (kePemicu===true&&_pemicuSidebar||document.getElementById('mob-title'))?.focus({preventScroll:true});
+  const tujuanFokus=kePemicu===true&&_pemicuSidebar||(_mqPonsel?.matches?document.getElementById('mob-title'):sb.querySelector('.ni.active')||sb.querySelector('.ni'));
+  tujuanFokus?.focus({preventScroll:true});
   _pemicuSidebar=null;
 }
 document.addEventListener('keydown',e=>{

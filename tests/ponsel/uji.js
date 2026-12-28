@@ -94,6 +94,7 @@
       cek((getComputedStyle(document.body).overflowY==='hidden')===buka,apa+': kunci scroll belakang');
       cek(ada($('#overlay'))===buka,apa+': overlay');
       cek(ada($('#sidebar'))===buka,apa+': sidebar terlihat');
+      cek($$('.bn:not(.bn-menu)').every(b=>b.inert===buka),apa+': pintasan lain masih bisa menerima fokus');
     };
     cek(hb.getAttribute('aria-label')&&ukuran44(hb)&&tersentuh(hb),'tombol menu header: nama/ukuran/terlihat');
     for(const b of pemicu){

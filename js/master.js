@@ -34,7 +34,7 @@ function renderKats(){
   const el=document.getElementById('kat-list');if(!el)return;
   el.innerHTML=cats.map(k=>`<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd)">
     <span style="font-size:13px">${k}</span>
-    <button class="btn bxs bd-" onclick="delKat('${k}')">✕</button>
+    <button class="btn bxs bd-" aria-label="Hapus kategori ${escAttrIE(k)}" onclick="delKat('${k}')">✕</button>
   </div>`).join('');
 }
 function addDapur(){

@@ -24,7 +24,8 @@ Yang diperiksa: judul header, nav bawah dan penanda aktif, buka/tutup menu (Menu
 overlay, Escape, pilih halaman) beserta fokus dan kunci scroll, back/forward, detail PO,
 modal (setiap isian terlihat bersama labelnya, judul dan footer tetap), mode dapur, ukuran target sentuh, font isian, dan lebar setiap halaman. Di ponsel juga:
 KPI, agenda, dan PO aktif di dashboard; filter, tombol kartu, dan menu ⋯ di Daftar PO dan
-kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO. Di desktop dan
+kedua halaman invoice; isian item berlabel dan tombol Simpan di form PO; kartu pengguna dan
+ukuran semua tombol di Master Data. Di desktop dan
 laptop: enam kartu KPI terpisah beserta susunan barisnya, kontras teks kepala halaman, filter
 dan sidebar, agenda di layar pertama, dan PO aktif tanpa geser samping. Di semua lebar
 (akun tim): warna permukaan palet Pastel Sage dan kontras teks dashboard minimal 4,5:1.

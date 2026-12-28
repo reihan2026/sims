@@ -85,6 +85,18 @@ input[type=checkbox],input[type=radio]{width:auto}
 .tbl-rek .rek-lb{display:none}
 .rek-nm{font-weight:500;font-size:13px}.rek-sub{font-size:10px;color:var(--t3);font-family:var(--mn)}.rek-in{font-size:10px;color:var(--ac);margin-top:1px}
 .rek-prog{min-width:80px}.rek-bar{height:4px;background:var(--bd);border-radius:2px;margin-bottom:2px}.rek-bar>div{height:4px;background:var(--ac);border-radius:2px}.rek-pct{font-size:10px;color:var(--t3);font-family:var(--mn)}
+/* Pengguna terdeteksi (renderUsersAdmin di js/misc.js); tampilan kartu di HP ada di akhir berkas */
+.ua-wrap{overflow-x:auto}
+.tbl-ua th,.tbl-ua td,.ua-lb{position:relative}
+.ua-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ua-em{font-size:12px;font-weight:500}.ua-id{font-size:10px;color:var(--t3);font-family:var(--mn)}
+.tbl-ua input{padding:4px 6px;font-size:12px}.tbl-ua .ua-init{width:60px;text-transform:uppercase}
+.tbl-ua .ua-jml{text-align:right}.tbl-ua .ua-tgl{font-size:11px;color:var(--t3);font-family:var(--mn)}
+@media(min-width:721px){
+  /* Label isian tetap terbaca pembaca layar; label angka cukup dari <th> */
+  .tbl-ua span.ua-lb{display:none}
+  .tbl-ua label.ua-lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
 .divider{height:1px;background:var(--bd);margin:11px 0}
 .empty{text-align:center;padding:22px 16px;color:var(--t3);font-size:12px}
 .invv-edit-panel{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:10px 12px;margin:4px 0 6px;font-size:12px;display:none}
@@ -831,4 +843,38 @@ body.mode-dapur .bn:not(.bn-bgn):not(.bn-menu),body.mode-dapur .snav .ni:not(#ni
   .dash-main{grid-area:4/1;margin-bottom:16px}
   .dash-side{grid-area:4/2/span 2/auto}
   #page-dash>.pc>.card{grid-area:5/1;align-self:start;margin-bottom:0}
+}
+
+/* ===== MASTER DATA DI PONSEL: target sentuh & kartu pengguna (2026-12) ===== */
+@media(max-width:720px){
+  #page-master .btn{min-width:44px;min-height:44px;padding:4px 12px;justify-content:center;font-size:13px}
+  #page-master input:not([type=checkbox]),#page-master select{min-width:0;min-height:44px}
+  #page-master .bg{gap:8px}
+  /* Baris daftar: nama boleh turun baris, tombolnya tetap sebaris */
+  #dapur-list>div,#master-rek-list>div,#kat-list>div{gap:12px}
+  #dapur-list>div>:first-child,#master-rek-list>div>:first-child,#kat-list>div>:first-child{min-width:0;overflow-wrap:anywhere}
+  #dapur-list .bg,#vendor-tbl .bg{flex-wrap:nowrap}
+  #dapur-list .bg,#page-master .card .btn{flex-shrink:0}
+  #log-list .btn{max-width:100%;margin:4px 0;white-space:normal}
+  /* Pembungkus tabel vendor memotong garis fokus di luar tombol */
+  #vendor-tbl .btn:focus-visible{outline-offset:-3px}
+
+  /* Pengguna terdeteksi: satu kartu per akun — identitas, isian, aktivitas, Simpan */
+  .ua-wrap{overflow:visible}
+  .tbl-ua{display:block;position:relative}
+  .tbl-ua thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .tbl-ua tbody{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+  .tbl-ua tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px;border:1px solid var(--bd);border-radius:10px}
+  .tbl-ua td{min-width:0;padding:0;border:none;overflow-wrap:anywhere}
+  .tbl-ua tr:hover td{background:none}
+  .tbl-ua td:first-child,.tbl-ua td:last-child{grid-column:1/-1}
+  .tbl-ua td:nth-child(2),.tbl-ua td:nth-child(5){grid-column:span 2}
+  .ua-em{font-size:15px;line-height:1.4;font-weight:600}
+  .ua-id{margin-top:2px;font-size:12px;color:var(--t2)}
+  .ua-lb{display:block;margin-bottom:4px;font:500 12px/1.4 var(--sn);color:var(--t2)}
+  .tbl-ua input,.tbl-ua .ua-init{width:100%;padding:7px 9px}
+  .tbl-ua .ua-jml{text-align:left}
+  .tbl-ua .ua-jml,.tbl-ua .ua-tgl{font-size:13px;color:var(--tx)}
+  .tbl-ua .btn{width:100%;font-weight:600}
+  #users-admin-list .empty{font-size:14px;line-height:1.5}
 }

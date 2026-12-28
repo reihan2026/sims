@@ -208,6 +208,30 @@
     window.scrollTo(0,0);await tunda(30);
     cek($$('.form-act .btn').every(b=>tersentuh(b)&&ukuran44(b)),'po-baru: Batal/Simpan PO tidak terjangkau dari atas form');
   }
+  // Master Data: tabel pengguna menjadi kartu di ponsel, tetap tabel di desktop
+  async function cekMaster(ponsel){
+    nav('master');await tunda(150);
+    const wrap=$('#users-admin-list .ua-wrap'),nama=$('#ua-nama-uid-uji'),inisial=$('#ua-init-uid-uji');
+    if(!wrap||!nama||!inisial){cek(false,'master: akun sendiri tidak tampil');return;}
+    const tabel=wrap.querySelector('table'),baris=nama.closest('tr'),simpan=baris.querySelector('.btn');
+    for(const [e,label] of [[nama,'Nama tampilan'],[inisial,'Inisial']])
+      cek(e.labels.length===1&&e.labels[0].textContent===label+' untuk '+EMAIL,'master: label '+label+' tanpa identitas akun');
+    cek(simpan.textContent==='Simpan'&&simpan.getAttribute('aria-label').includes(EMAIL),'master: nama tombol Simpan');
+    cek(tabel.getAttribute('role')==='table'&&tabel.querySelectorAll('[role=columnheader]').length===6&&baris.getAttribute('role')==='row'&&baris.querySelectorAll('[role=cell]').length===6,'master: hubungan tabel pengguna hilang');
+    cek(ada($('#page-master .ph-s')),'master: keterangan halaman tidak tampil');
+    cek(ada($('#page-master .ph-t'))===!ponsel,'master: judul halaman '+(ponsel?'tampil dua kali':'hilang di desktop'));
+    if(!ponsel){cek(getComputedStyle(tabel).display==='table'&&getComputedStyle(baris).display==='table-row','master: tabel pengguna desktop berubah');return;}
+    cek(wrap.scrollWidth<=wrap.clientWidth+1,'master: pengguna harus digeser ke samping');
+    for(const [e,apa] of [[nama,'nama'],[inisial,'inisial'],[simpan,'Simpan']]){
+      e.scrollIntoView({block:'center'});await tunda(30);
+      cek(tersentuh(e)&&ukuran44(e),'master: '+apa+' tertutup atau di bawah 44px');
+    }
+    cek(ada(nama.labels[0])&&ada(inisial.labels[0]),'master: label isian pengguna tidak tampil');
+    cek(simpan.getBoundingClientRect().width>=simpan.parentElement.getBoundingClientRect().width-1,'master: Simpan tidak selebar kartu');
+    const kecil=$$('#page-master button').filter(b=>ada(b)&&!ukuran44(b));
+    cek(!kecil.length,'master: tombol di bawah 44px ('+kecil.map(b=>b.textContent.trim()).join(', ')+')');
+    window.scrollTo(0,0);
+  }
   async function cekPonsel(){
     const harap=dapur?['bgn','menu']:[...PINTASAN,'menu'],tampil=$$('.bn').filter(ada);
     cek(tampil.map(b=>b.dataset.page).join()===harap.join(),'tombol nav bawah: '+tampil.map(b=>b.dataset.page));
@@ -289,6 +313,7 @@
         cek(_currentPage==='bgn','akun dapur bisa membuka Dashboard');
       }else{
         if(ponsel)await cekOperasional();
+        await cekMaster(ponsel);
         await cekRiwayat(ponsel);await cekModal(ponsel);await cekSemuaHalaman(ponsel);
         nav('dash');
       }

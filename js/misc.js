@@ -756,19 +756,23 @@ function _akunTerdeteksi(){
 function renderUsersAdmin(){
   const el=document.getElementById('users-admin-list');if(!el)return;
   const list=_akunTerdeteksi();
-  if(!list.length){el.innerHTML='<div class="empty" style="padding:12px">Belum ada akun terdeteksi</div>';return;}
-  el.innerHTML=`<div style="overflow-x:auto"><table class="tbl"><thead><tr>
-    <th>Email akun</th><th>Nama tampilan</th><th style="width:70px">Inisial</th>
-    <th style="text-align:right">Aktivitas</th><th>Terakhir</th><th></th></tr></thead><tbody>${
-    list.map(a=>`<tr>
-      <td><div style="font-size:12px;font-weight:500">${a.email||'(email tidak tercatat)'}</div>
-        <div style="font-size:10px;color:var(--t3);font-family:var(--mn)">${a.uid.substring(0,10)}…${_currentUser&&a.uid===_currentUser.uid?' · Anda':''}</div></td>
-      <td><input type="text" id="ua-nama-${a.uid}" value="${(a.nama||'').replace(/"/g,'&quot;')}" placeholder="mis. Budi" style="font-size:12px;padding:4px 6px;width:100%"></td>
-      <td><input type="text" id="ua-init-${a.uid}" value="${(a.initial||'').replace(/"/g,'&quot;')}" maxlength="3" placeholder="BD" style="font-size:12px;padding:4px 6px;width:60px;text-transform:uppercase"></td>
-      <td class="num" style="text-align:right">${a.jml||'—'}</td>
-      <td style="font-size:11px;color:var(--t3);font-family:var(--mn)">${a.terakhir||'—'}</td>
-      <td><button class="btn bxs bp" onclick="simpanUserAdmin('${a.uid}')">Simpan</button></td>
-    </tr>`).join('')}</tbody></table></div>`;
+  if(!list.length){el.innerHTML='<div class="empty" style="padding:12px">Belum ada akun terdeteksi. Akun muncul di sini setelah pertama kali beraktivitas.</div>';return;}
+  // role eksplisit: di HP baris tampil sebagai kartu (grid), yang bisa menghapus semantik tabel.
+  // .ua-lb = label yang terlihat di HP; teksnya harus sama dengan <th>. .ua-sr = hanya untuk pembaca layar.
+  el.innerHTML=`<div class="ua-wrap"><table class="tbl tbl-ua" role="table" aria-label="Pengguna terdeteksi"><thead role="rowgroup"><tr role="row">
+    <th role="columnheader" scope="col">Email akun</th><th role="columnheader" scope="col">Nama tampilan</th><th role="columnheader" scope="col">Inisial</th>
+    <th role="columnheader" scope="col" class="ua-jml">Aktivitas</th><th role="columnheader" scope="col">Terakhir</th><th role="columnheader" scope="col"><span class="ua-sr">Aksi</span></th></tr></thead><tbody role="rowgroup">${
+    list.map(a=>{
+      const milik=escAttrIE(a.email||'akun '+a.uid.substring(0,10));
+      return`<tr role="row">
+      <td role="cell"><div class="ua-em">${a.email?escAttrIE(a.email):'(email tidak tercatat)'}</div>
+        <div class="ua-id">UID ${a.uid.substring(0,10)}…${_currentUser&&a.uid===_currentUser.uid?' · Anda':''}</div></td>
+      <td role="cell"><label class="ua-lb" for="ua-nama-${a.uid}">Nama tampilan<span class="ua-sr"> untuk ${milik}</span></label><input type="text" id="ua-nama-${a.uid}" value="${(a.nama||'').replace(/"/g,'&quot;')}" placeholder="mis. Budi"></td>
+      <td role="cell"><label class="ua-lb" for="ua-init-${a.uid}">Inisial<span class="ua-sr"> untuk ${milik}</span></label><input type="text" id="ua-init-${a.uid}" value="${(a.initial||'').replace(/"/g,'&quot;')}" maxlength="3" placeholder="BD" class="ua-init"></td>
+      <td role="cell" class="num ua-jml"><span class="ua-lb">Aktivitas</span> ${a.jml||'—'}</td>
+      <td role="cell" class="ua-tgl"><span class="ua-lb">Terakhir</span> ${a.terakhir||'—'}</td>
+      <td role="cell"><button class="btn bxs bp" aria-label="Simpan nama dan inisial untuk ${milik}" onclick="simpanUserAdmin('${a.uid}')">Simpan</button></td>
+    </tr>`;}).join('')}</tbody></table></div>`;
 }
 
 function simpanUserAdmin(uid){
